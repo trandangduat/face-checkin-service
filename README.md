@@ -190,21 +190,6 @@ Phép đo đối chứng trước/sau chạy trên **Kaggle CPU** (`Intel Xeon @
 
 Thời gian khởi tạo nguội của embedder (`M1 cold_init_ms`) tăng nhẹ `+2,76%` từ `962,34` lên `988,85 ms` và không ảnh hưởng request nóng sau khởi động. Toàn bộ dữ liệu đo thô và script đối chiếu nằm tại [số liệu đo thô](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) và [notebook tái lập](docs/benchmark/phase2/kaggle-23020023.ipynb).
 
-## Đối chiếu yêu cầu đề bài
-
-Bảng dưới chỉ ra nơi đáp ứng từng yêu cầu trong [đề bài](docs/sa-requirements-2026.md). Danh mục
-toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-liệu).
-
-| Yêu cầu | Nơi thể hiện |
-|---|---|
-| README mô tả kiến trúc và đặc tả | Mục 1–4 của README |
-| Phân tầng API → nghiệp vụ → truy cập dữ liệu; Repository/ORM | Mục 3, [kiến trúc](docs/architecture.md), [ERD](docs/erd.md); import-linter và integration test |
-| REST JSON, POST/GET/DELETE, tài liệu OpenAPI/Swagger | Mục 4, [API spec](docs/api-spec.md), [OpenAPI JSON](docs/openapi.json) |
-| Đăng nhập; GET/POST cần xác thực qua middleware | Mục 4, [quyết định Auth](docs/architecture.md#auth); test middleware/RBAC |
-| Đóng gói Docker | Mục 7, [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [hướng dẫn vận hành](docs/running.md) |
-| Kiểm thử tải trên Kaggle CPU | Mục 5, [baseline](docs/phase-1-benchmark.md), [notebook Kaggle](https://www.kaggle.com/code/tphu25/face-checkin-benchmark) |
-| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-kaggle.md), [số liệu Kaggle](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) |
-
 ## Phụ lục: Danh mục tài liệu
 
 | Tài liệu | Nội dung | Đọc khi |
@@ -221,6 +206,5 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | [Phân tích cải tiến Phase 2](docs/phase-2-improvements.md) | Vấn đề V01–V09, hướng thử nghiệm, tiêu chí và quy trình đánh giá | Chọn và triển khai cải tiến Phase 2 |
 | [Báo cáo Phase 2](docs/phase2-kaggle.md) | Kết quả đo A/B trên Kaggle CPU, quy kết theo nhánh và kiểm tra rollback R1 | Đối chiếu kết quả trước/sau cải tiến |
 | [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) | CSV, JSON, log từng lượt đo và [notebook tái lập](docs/benchmark/phase2/kaggle-23020023.ipynb) | Kiểm tra lại số liệu gốc Phase 2 |
-| Giải trình từng phần việc Phase 2 | Tài liệu kỹ thuật cho inference CPU ([21020244](docs/explain_21020244.md)), lọc SQL gallery ([23021685](docs/explain_23021685.md)), audit transaction ([22025521](docs/explain_22025521.md)) và bộ đo A/B ([23020023](docs/explain_23020023.md)) | Xem chi tiết từng thay đổi trong Phase 2 |
 
 
