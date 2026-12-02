@@ -47,13 +47,13 @@ def get_session() -> Iterator[Session]:
     try:
         yield session
 
+    # Chỉ giữ audit khi NoFaceDetected/UnmatchedFace đã có record_id; lỗi khác phải rollback.
     except (NoFaceDetected, UnmatchedFace) as exc:
-        # Chỉ bắt hai lỗi đặc biệt.
         if exc.record_id is not None:
             try:
-                session.commit()  # Chỉ commit khi đã có ID audit.
+                session.commit()
             except BaseException:
-                session.rollback()  # Nếu không có ID: Không được commit dữ liệu ghi dở.
+                session.rollback()
                 raise
         else:
             session.rollback()
@@ -69,13 +69,13 @@ def get_session() -> Iterator[Session]:
 
     else:
         try:
-            session.commit()  # Khi request kết thúc bình thường thì commit.
+            session.commit()
         except BaseException:
             session.rollback()
             raise
 
     finally:
-        session.close()  # Dù request thành công hay thất bại thì session đều phải được đóng.
+        session.close()
 
 
 @lru_cache
