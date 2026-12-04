@@ -1,6 +1,6 @@
 # Phase 2 · Nghiệm thu trên Kaggle CPU
 
-**Kết luận tổng hợp:** Bản tích hợp **B (`3b8f8df33c27e7d21d5dcb56b91b77c261902b76`) đạt toàn bộ tiêu chí nghiệm thu đã chốt trước pilot trên Kaggle CPU**, không có lỗi oracle hay ghi dở dữ liệu nào across 100% lượt đo (`all_oracles_pass = True` ở 121/121 dòng chỉ số). Các thay đổi cải thiện rõ rệt hai điểm nghẽn chính (inference CPU và lọc SQL ở gallery hỗn hợp) cùng độ an toàn transaction, đồng thời giữ nguyên độ chính xác top-1/ngưỡng và hiệu năng đường đọc `E2` / gallery thuần.
+**Kết luận tổng hợp:** Bản tích hợp **B (`3b8f8df33c27e7d21d5dcb56b91b77c261902b76`) đạt toàn bộ tiêu chí nghiệm thu đã chốt trước pilot trên Kaggle CPU**, không phát sinh lỗi oracle hay ghi dở dữ liệu trên toàn bộ 121 dòng chỉ số (`all_oracles_pass = True`). Các thay đổi cải thiện rõ rệt hai điểm nghẽn chính (inference CPU và lọc SQL ở gallery hỗn hợp) cùng độ an toàn transaction, đồng thời giữ nguyên độ chính xác top-1/ngưỡng và hiệu năng đường đọc `E2` / gallery thuần.
 
 ## 1. Cấu hình cố định và SHA đối chứng
 
@@ -44,7 +44,7 @@ Xem dữ liệu thô từng lượt tại [kaggle-23020023-3b8f8df](benchmark/ph
 | **M1** (`C=1` · embed) | `cold_init_ms` | 962,34 `[952,62, 993,27]` | 988,85 `[981,03, 998,68]` | +26,51 ms | **+2,76%** *(chậm hơn)* | PASS |
 
 **Kết quả âm / không cải thiện cần ghi nhận rõ:**
-- `cold_init_ms` ở `M1` tăng nhẹ từ `962,34` lên `988,85 ms` (`+2,76%`, tức chậm hơn ~26,5 ms) — không ảnh hưởng request nóng sau khởi động.
+- `cold_init_ms` ở `M1` tăng nhẹ từ `962,34` lên `988,85 ms` (`+2,76%`, tức chậm hơn ~26,5 ms), không ảnh hưởng request nóng sau khởi động.
 - Đường đọc `E2` gần như giữ nguyên (`−0,05%` ở `C=4`, dao động `+0,64%` ở `C=1` và `C=8`), còn `probe pure` giảm `0,87%` (gần bằng ngưỡng nhiễu giữa các lượt vì gallery 1.000 profile cùng model vẫn phải đọc toàn bộ 1.000 vector).
 
 ## 3. Quy kết nguyên nhân theo nhánh đơn lẻ và kiểm tra R1
@@ -53,7 +53,7 @@ Xem dữ liệu thô từng lượt tại [kaggle-23020023-3b8f8df](benchmark/ph
 |---|---|---|
 | **Thành (`7648849`) · Inference** | `M1` hot `p95`: `228,28 → 53,81 ms` (**−76,43%**); `E1 C=4 p95`: `740,86 → 245,41 ms` (**−66,88%**); `probe mixed`: `78,71 → 79,10 ms` (`+0,50%`, không đổi). | Tối ưu nạp chỉ `detection` + `recognition` là nguyên nhân chính hạ p95 toàn request `E1` và giảm ~48% RSS server HTTP. **Đạt mục tiêu ≥10% (vượt ngưỡng lớn).** |
 | **Sơn (`9c7618b`) · Matching** | `probe mixed C=1 p95`: `78,76 → 20,24 ms` (**−74,30%**); `probe pure C=1 p95`: `85,60 → 86,69 ms` (`+1,27%`, dao động nhỏ); `E1 C=4 p95`: `661,37 → 687,15 ms` (`+3,90%`, nằm trong nhiễu `658–725 ms`). | Lọc `model_name` + `embedding_dim` ngay trong SQL giảm mạnh chi phí giải mã/so khớp ở gallery hỗn hợp mà không làm chậm gallery thuần quá 10%. **Đạt mục tiêu ≥20% (vượt ngưỡng lớn).** |
-| **Đạt (`3b8f8df`) · Transaction R1** | [R1 trên A](benchmark/phase2/kaggle-23020023-3b8f8df/integrated/R1-23020023-247db09d98f4cedcc9ad22fdbd112ba328324aa9.log): **FAIL 10/10** ở `business` (`MultipleFacesDetected` sau flush để lại `[(21..30, 'unmatched')]`). [R1 trên B](benchmark/phase2/kaggle-23020023-3b8f8df/integrated/R1-23020023-3b8f8df33c27e7d21d5dcb56b91b77c261902b76.log): **PASS 50/50** (10/10 `empty` 422 có 1 audit, 10/10 `unmatched` 404 có 1 audit, 10/10 `invalid` 400 có 0 audit, 10/10 `business` 422 có 0 audit, 10/10 `system` 500 có 0 audit). | Khắc phục triệt để lỗi ghi dở sau flush, bảo toàn 2 luồng audit hợp lệ. **Đạt 0 ghi dở, 100% PASS.** |
+| **Đạt (`3b8f8df`) · Transaction R1** | [R1 trên A](benchmark/phase2/kaggle-23020023-3b8f8df/integrated/R1-23020023-247db09d98f4cedcc9ad22fdbd112ba328324aa9.log): **FAIL 10/10** ở `business` (`MultipleFacesDetected` sau flush để lại `[(21..30, 'unmatched')]`). [R1 trên B](benchmark/phase2/kaggle-23020023-3b8f8df/integrated/R1-23020023-3b8f8df33c27e7d21d5dcb56b91b77c261902b76.log): **PASS 50/50** (10/10 `empty` 422 có 1 audit, 10/10 `unmatched` 404 có 1 audit, 10/10 `invalid` 400 có 0 audit, 10/10 `business` 422 có 0 audit, 10/10 `system` 500 có 0 audit). | Không còn lỗi ghi dở sau flush và giữ nguyên 2 luồng audit hợp lệ. **Đạt 0 ghi dở, 100% PASS.** |
 
 ## 4. Giao thức và công thức đối chiếu
 

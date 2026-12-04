@@ -519,9 +519,6 @@ def export_audit_report(report: dict | list) -> None:
     print(f"JSON report written to: {destination.resolve()}")
 
 
-# ===== Append the helpers and benchmark test below export_audit_report() =====
-
-
 def _count_users_with_prefix(prefix: str) -> int:
     """Count only synthetic users created by one probe case."""
     with get_session_factory()() as session:
@@ -757,7 +754,7 @@ def _run_ten_request_case(
             )
 
             if follow_up_checkin:
-                # The error endpoint must not poison the next independent request.
+                # Request lỗi không được làm hỏng giao dịch của request độc lập tiếp theo.
                 response_follow_up = _post_checkin(client)
                 follow_up_statuses.append(int(response_follow_up.status_code))
                 if response_follow_up.status_code != 201:
@@ -790,14 +787,14 @@ def _run_ten_request_case(
 
 def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
     """Benchmark Base/Fix with 10 independent requests for every scenario."""
-    # Prepare one account for registration and one matched profile for success.
+    # Chuẩn bị một tài khoản cho đăng ký khuôn mặt và một hồ sơ khớp cho ca thành công.
     registration_user_id = _create_user(email="phase2-registration-user@example.com")
     registration_token = _create_user_token(registration_user_id)
 
     success_user_id = _create_user(email="phase2-success-user@example.com")
     _create_face_profile(success_user_id, np.asarray([1.0, 0.0], dtype=np.float32))
 
-    # Test-only endpoints. They are registered only on this in-memory test app.
+    # Các endpoint giả lập chỉ đăng ký trên app test trong bộ nhớ này.
     route_specs = [
         ("no_face_without_record_id", "/_phase2/no-face-without-id", "no_face"),
         ("unmatched_without_record_id", "/_phase2/unmatched-without-id", "unmatched"),
@@ -839,7 +836,7 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
     results: dict[str, dict] = {}
 
     with TestClient(audit_app, raise_server_exceptions=False) as client:
-        # 1. Face registration without a face: 422, no check-in audit/profile.
+        # 1. Đăng ký khuôn mặt không có mặt: 422, không tạo audit/hồ sơ.
         audit_app.dependency_overrides[get_embedder] = lambda: FakeEmbedder(
             error=NoFaceDetected("phase2 benchmark: no face during registration")
         )
@@ -855,7 +852,7 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
             _count_rows(FaceProfileORM) - profile_before
         )
 
-        # 2. NoFace with a real audit record_id: each request must add one row.
+        # 2. Không có khuôn mặt với record_id thật: mỗi request thêm một dòng audit.
         audit_app.dependency_overrides[get_embedder] = lambda: FakeEmbedder(
             error=NoFaceDetected("phase2 benchmark: no face")
         )
@@ -867,7 +864,7 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
             expected_status=422,
         )
 
-        # 3. Unmatched with a real audit record_id. Vector is orthogonal to profile.
+        # 3. Không khớp khuôn mặt với record_id thật (vector trực giao với hồ sơ).
         audit_app.dependency_overrides[get_embedder] = lambda: _make_embedder_result([0.0, 1.0])
         results["unmatched_with_record_id"] = _run_ten_request_case(
             name="unmatched_with_record_id",
@@ -877,7 +874,7 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
             expected_status=404,
         )
 
-        # 4. Successful check-in: each independent request creates one audit.
+        # 4. Check-in thành công: mỗi request độc lập tạo một bản ghi audit.
         audit_app.dependency_overrides[get_embedder] = lambda: _make_embedder_result([1.0, 0.0])
         results["success"] = _run_ten_request_case(
             name="success",
@@ -900,7 +897,7 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
             follow_up_checkin=True,
         )
 
-        # 6-11. Dirty-write/error cases. Each is followed by a successful check-in.
+        # 6-11. Các ca lỗi sau flush/commit; mỗi ca đều kiểm tra kèm check-in thành công sau đó.
         rollback_cases = [
             (
                 "no_face_without_record_id",
@@ -1031,5 +1028,3 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
             assert result["rollback_call_count"] >= 10, case_name
 
             assert result["session_closed_count"] >= 10, case_name
-
-    print("\nPHASE 2 AUDIT BENCHMARK COMPLETED")

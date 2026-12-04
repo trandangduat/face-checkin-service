@@ -177,6 +177,28 @@ uv run lint-imports
 
 Chi tiết bàn giao gồm mã nguồn, [migration](alembic/versions/), [seed](scripts/seed.py), [Dockerfile](Dockerfile), [Docker Compose](compose.yaml), [OpenAPI JSON](docs/openapi.json), [API spec](docs/api-spec.md), [ERD](docs/erd.md), [kiến trúc](docs/architecture.md), [baseline](docs/phase-1-benchmark.md) và [hướng dẫn vận hành](docs/running.md).
 
+## 8. Kết quả cải tiến Phase 2
+
+Trong Phase 2, nhóm thực hiện ba thay đổi chính dựa trên các nút thắt đã đo ở Phase 1:
+
+1. **Giảm tải nhận diện khuôn mặt:** chỉ nạp hai module `detection` và `recognition` của `buffalo_s` thay vì cả năm module mặc định (bỏ qua landmark 68/106 điểm và dự đoán giới tính/tuổi không dùng đến).
+2. **Lọc hồ sơ ngay tại database:** lọc `model_name` và `embedding_dim` trong câu lệnh SQL trước khi giải mã vector để so khớp, thay vì tải toàn bộ bảng về Python.
+3. **Chống ghi dở dữ liệu khi phát sinh lỗi:** chỉ commit transaction khi request thành công hoặc khi `NoFaceDetected`/`UnmatchedFace` đã tạo bản ghi audit hợp lệ; mọi lỗi khác đều rollback.
+
+Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`3b8f8df`) trên cùng cấu hình Kaggle CPU 4 vCPU, SQLite, Uvicorn một worker (trung vị qua 3 cặp đo luân phiên dùng chung dữ liệu mẫu):
+
+| Hạng mục kiểm tra | Trước cải tiến (`247db09`) | Sau cải tiến (`3b8f8df`) | Thay đổi |
+|---|---:|---:|---|
+| Điểm danh (`POST /api/v1/checkins`, 4 luồng), độ trễ `p95` | 706,78 ms | 249,03 ms | Giảm 64,76% |
+| Điểm danh (`POST /api/v1/checkins`, 4 luồng), tốc độ xử lý | 7,41 req/s | 22,55 req/s | Tăng 204,20% |
+| Điểm danh (`POST /api/v1/checkins`, 4 luồng), RAM đỉnh | 1.011.400 KiB | 524.012 KiB | Giảm 48,19% |
+| So khớp 1.000 hồ sơ (nửa khác model), độ trễ `p95` | 78,55 ms | 20,85 ms | Giảm 73,45% |
+| So khớp 1.000 hồ sơ (cùng model), độ trễ `p95` | 86,61 ms | 85,85 ms | Giảm 0,87% (không đổi) |
+| Tra cứu lịch sử (`GET /api/v1/checkins`, 4 luồng), độ trễ `p95` | 48,70 ms | 48,68 ms | Giảm 0,05% (không đổi) |
+| Kiểm tra rollback khi có lỗi (50 lượt) | 10/10 lỗi ghi dở | 0/50 lỗi ghi dở | Sạch dữ liệu dở |
+
+Thời gian nạp model lần đầu khi khởi động server tăng nhẹ `2,76%` (`962,34 → 988,85 ms`), nhưng chỉ diễn ra một lần lúc bật ứng dụng nên không ảnh hưởng đến các request điểm danh. Chi tiết điều kiện đo, số liệu đầy đủ và cách chạy lại nằm tại [báo cáo Phase 2](docs/phase2-kaggle.md), [số liệu đo thô](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) và [notebook tái lập](docs/benchmark/phase2/kaggle-23020023.ipynb).
+
 ## Đối chiếu yêu cầu đề bài
 
 Bảng dưới chỉ ra nơi đáp ứng từng yêu cầu trong [đề bài](docs/sa-requirements-2026.md). Danh mục
@@ -190,7 +212,7 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | Đăng nhập; GET/POST cần xác thực qua middleware | Mục 4, [quyết định Auth](docs/architecture.md#auth); test middleware/RBAC |
 | Đóng gói Docker | Mục 7, [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [hướng dẫn vận hành](docs/running.md) |
 | Kiểm thử tải trên Kaggle CPU | Mục 5, [baseline](docs/phase-1-benchmark.md), [notebook Kaggle](https://www.kaggle.com/code/tphu25/face-checkin-benchmark) |
-| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, [phân tích cải tiến](docs/phase-2-improvements.md); chưa có kết quả sau cải tiến |
+| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-kaggle.md), [số liệu Kaggle](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) |
 
 ## Phụ lục: Danh mục tài liệu
 
@@ -206,12 +228,7 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | [Baseline Phase 1](docs/phase-1-benchmark.md) | Điều kiện đo, số liệu Kaggle CPU, giới hạn và cách chạy lại hoặc so sánh trước/sau | Đánh giá hiệu năng hoặc chuẩn bị đo Phase 2 |
 | [Số liệu gốc](docs/benchmark/) | CSV và metadata của lượt đo baseline | Kiểm tra lại số liệu trong báo cáo |
 | [Phân tích cải tiến Phase 2](docs/phase-2-improvements.md) | Vấn đề V01–V09, hướng thử nghiệm, tiêu chí và quy trình đánh giá | Chọn và triển khai cải tiến Phase 2 |
+| [Báo cáo Phase 2](docs/phase2-kaggle.md) | Kết quả đo A/B trên Kaggle CPU, quy kết theo nhánh và kiểm tra rollback R1 | Đối chiếu kết quả trước/sau cải tiến |
+| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) | CSV, JSON, log từng lượt đo và [notebook tái lập](docs/benchmark/phase2/kaggle-23020023.ipynb) | Kiểm tra lại số liệu gốc Phase 2 |
 
-## Nghiệm thu Phase 2
 
-Trên **Kaggle CPU** (`Intel Xeon @ 2.20 GHz`, 4 vCPU, SQLite, 1 worker, 3 cặp A–B/B–A/A–B dùng chung snapshot từ `247db09`), bản tích hợp **B (`3b8f8df`)** đạt toàn bộ tiêu chí nghiệm thu so với **A (`247db09`)**:
-- **Inference & End-to-end (`E1` `C=4`):** `p95` giảm **64,76%** (`706,78 → 249,03 ms`), `success_rps` tăng **+204,20%** (`7,41 → 22,55 RPS`), peak RSS giảm **48,19%** (`1.011.400 → 524.012 KiB`); `M1` hot `p95` giảm **75,98%** (kết quả âm: `cold_init_ms` tăng nhẹ `+2,76%`).
-- **Matching (`probe` 1.000 profile `C=1`):** gallery hỗn hợp giảm **73,45%** (`78,55 → 20,85 ms`), gallery thuần gần như giữ nguyên (`−0,87%`).
-- **Đường đọc (`E2` `C=4`) & Transaction (`R1`):** `E2 p95` không thoái lui (`−0,05%`); `R1` giảm từ **10/10 lỗi ghi dở** ở `A` xuống **0/50 lỗi** trên `B` (100% PASS).
-
-Xem chi tiết tại [Báo cáo Kaggle CPU](docs/phase2-kaggle.md), [bộ dữ liệu đo thô](docs/benchmark/phase2/kaggle-23020023-3b8f8df/), [notebook tái lập](docs/benchmark/phase2/kaggle-23020023.ipynb) và tài liệu ôn của 4 thành viên: [21020244](docs/explain_21020244.md), [23021685](docs/explain_23021685.md), [22025521](docs/explain_22025521.md), [23020023](docs/explain_23020023.md).
