@@ -179,16 +179,40 @@ Chi tiết bàn giao gồm mã nguồn, [migration](alembic/versions/), [seed](s
 
 ## 8. Kết quả cải tiến Phase 2
 
-Phép đo đối chứng trước/sau chạy trên **Kaggle CPU** (`Intel Xeon @ 2.20 GHz`, 4 vCPU, SQLite, Uvicorn một worker, 3 cặp A–B/B–A/A–B dùng chung snapshot từ `247db09`), so sánh bản gốc `247db09` với bản tích hợp `3b8f8df`, chi tiết tại [báo cáo Kaggle CPU](docs/phase2-kaggle.md).
+Trong Phase 2, nhóm thực hiện ba thay đổi chính dựa trên các nút thắt đã đo ở Phase 1:
 
-| Hạng mục đo | Bản gốc `247db09` | Bản tích hợp `3b8f8df` | Thay đổi |
-|---|---|---|---|
-| `POST /api/v1/checkins` (`E1`, C=4) | `p95` 706,78 ms; 7,41 req/s; RSS 1.011.400 KiB | `p95` 249,03 ms; 22,55 req/s; RSS 524.012 KiB | `p95` −64,76%, throughput +204,20%, RSS −48,19% |
-| So khớp 1.000 hồ sơ (`probe`, C=1) | Hỗn hợp 78,55 ms; thuần 86,61 ms | Hỗn hợp 20,85 ms; thuần 85,85 ms | Hỗn hợp −73,45%, thuần −0,87% |
-| `GET /api/v1/checkins` (`E2`, C=4) | `p95` 48,70 ms | `p95` 48,68 ms | −0,05% |
-| Rollback transaction (`R1`, 50 lượt) | 10/10 lỗi ghi dở ở nhánh `business` | 0/50 lỗi ghi dở | 50/50 đạt |
+1. **Giảm tải nhận diện khuôn mặt:** chỉ nạp hai module `detection` và `recognition` của `buffalo_s` thay vì cả năm module mặc định (bỏ qua landmark 68/106 điểm và dự đoán giới tính/tuổi không dùng đến).
+2. **Lọc hồ sơ ngay tại database:** lọc `model_name` và `embedding_dim` trong câu lệnh SQL trước khi giải mã vector để so khớp, thay vì tải toàn bộ bảng về Python.
+3. **Chống ghi dở dữ liệu khi phát sinh lỗi:** chỉ commit transaction khi request thành công hoặc khi `NoFaceDetected`/`UnmatchedFace` đã tạo bản ghi audit hợp lệ; mọi lỗi khác đều rollback.
 
-Thời gian khởi tạo nguội của embedder (`M1 cold_init_ms`) tăng nhẹ `+2,76%` từ `962,34` lên `988,85 ms` và không ảnh hưởng request nóng sau khởi động. Toàn bộ dữ liệu đo thô và script đối chiếu nằm tại [số liệu đo thô](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) và [notebook tái lập](docs/benchmark/phase2/kaggle-23020023.ipynb).
+Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`3b8f8df`) trên cùng cấu hình Kaggle CPU 4 vCPU, SQLite, Uvicorn một worker (trung vị qua 3 cặp đo luân phiên dùng chung dữ liệu mẫu):
+
+| Hạng mục kiểm tra | Trước cải tiến (`247db09`) | Sau cải tiến (`3b8f8df`) | Thay đổi |
+|---|---:|---:|---|
+| Điểm danh (`POST /api/v1/checkins`, 4 luồng), độ trễ `p95` | 706,78 ms | 249,03 ms | Giảm 64,76% |
+| Điểm danh (`POST /api/v1/checkins`, 4 luồng), tốc độ xử lý | 7,41 req/s | 22,55 req/s | Tăng 204,20% |
+| Điểm danh (`POST /api/v1/checkins`, 4 luồng), RAM đỉnh | 1.011.400 KiB | 524.012 KiB | Giảm 48,19% |
+| So khớp 1.000 hồ sơ (nửa khác model), độ trễ `p95` | 78,55 ms | 20,85 ms | Giảm 73,45% |
+| So khớp 1.000 hồ sơ (cùng model), độ trễ `p95` | 86,61 ms | 85,85 ms | Giảm 0,87% (không đổi) |
+| Tra cứu lịch sử (`GET /api/v1/checkins`, 4 luồng), độ trễ `p95` | 48,70 ms | 48,68 ms | Giảm 0,05% (không đổi) |
+| Kiểm tra rollback khi có lỗi (50 lượt) | 10/10 lỗi ghi dở | 0/50 lỗi ghi dở | Sạch dữ liệu dở |
+
+Thời gian nạp model lần đầu khi khởi động server tăng nhẹ `2,76%` (`962,34 → 988,85 ms`), nhưng chỉ diễn ra một lần lúc bật ứng dụng nên không ảnh hưởng đến các request điểm danh. Chi tiết điều kiện đo, số liệu đầy đủ và cách chạy lại nằm tại [báo cáo Phase 2](docs/phase2-kaggle.md), [số liệu đo thô](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) và [notebook tái lập](docs/benchmark/phase2/kaggle-23020023.ipynb).
+
+## Đối chiếu yêu cầu đề bài
+
+Bảng dưới chỉ ra nơi đáp ứng từng yêu cầu trong [đề bài](docs/sa-requirements-2026.md). Danh mục
+toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-liệu).
+
+| Yêu cầu | Nơi thể hiện |
+|---|---|
+| README mô tả kiến trúc và đặc tả | Mục 1–4 của README |
+| Phân tầng API → nghiệp vụ → truy cập dữ liệu; Repository/ORM | Mục 3, [kiến trúc](docs/architecture.md), [ERD](docs/erd.md); import-linter và integration test |
+| REST JSON, POST/GET/DELETE, tài liệu OpenAPI/Swagger | Mục 4, [API spec](docs/api-spec.md), [OpenAPI JSON](docs/openapi.json) |
+| Đăng nhập; GET/POST cần xác thực qua middleware | Mục 4, [quyết định Auth](docs/architecture.md#auth); test middleware/RBAC |
+| Đóng gói Docker | Mục 7, [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [hướng dẫn vận hành](docs/running.md) |
+| Kiểm thử tải trên Kaggle CPU | Mục 5, [baseline](docs/phase-1-benchmark.md), [notebook Kaggle](https://www.kaggle.com/code/tphu25/face-checkin-benchmark) |
+| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-kaggle.md), [số liệu Kaggle](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) |
 
 ## Phụ lục: Danh mục tài liệu
 
