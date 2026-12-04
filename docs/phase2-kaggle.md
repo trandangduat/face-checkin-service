@@ -1,100 +1,126 @@
-# Đánh giá Pha 2: Kaggle CPU
+# Đánh giá Pha 2 — Kaggle CPU
 
-Notebook tái lập: [kaggle-23020023.ipynb](benchmark/phase2/kaggle-23020023.ipynb).
-Số liệu gốc: [kaggle-23020023-3b8f8df](benchmark/phase2/kaggle-23020023-3b8f8df/), kèm
-[freeze.json](benchmark/phase2/kaggle-23020023-3b8f8df/freeze.json),
+Notebook: [kaggle-23020023.ipynb](benchmark/phase2/kaggle-23020023.ipynb).
+Số liệu gốc: [kaggle-23020023-3b8f8df](benchmark/phase2/kaggle-23020023-3b8f8df/), gồm
 [bảng A vs B](benchmark/phase2/kaggle-23020023-3b8f8df/integrated/AB-23020023-247db09-3b8f8df.csv),
-[bảng A vs Thành](benchmark/phase2/kaggle-23020023-3b8f8df/Thanh/AB-23020023-247db09-7648849.csv),
-[bảng A vs Sơn](benchmark/phase2/kaggle-23020023-3b8f8df/Son/AB-23020023-247db09-9c7618b.csv) và
-[smoke cục bộ](benchmark/phase2/smoke-23020023-b34aaa8/).
+[A vs Thành](benchmark/phase2/kaggle-23020023-3b8f8df/Thanh/AB-23020023-247db09-7648849.csv),
+[A vs Sơn](benchmark/phase2/kaggle-23020023-3b8f8df/Son/AB-23020023-247db09-9c7618b.csv) và
+[freeze.json](benchmark/phase2/kaggle-23020023-3b8f8df/freeze.json).
 
 ## 1. Tóm tắt
 
-Bộ số liệu đối chứng được chạy trong cùng một phiên Kaggle CPU (`session = a1281bb702ea4b06ad3ad2a86ac4b81c`) trên cùng snapshot khởi tạo từ bản gốc `247db09` (`rng = 23020023`), so sánh bản gốc A (`247db09`) với bản tích hợp B (`3b8f8df`) qua 3 cặp luân phiên A–B / B–A / A–B.
+Lượt đo đối chứng được chạy trong cùng một phiên Kaggle CPU, so sánh bản gốc A (`247db09`) với bản
+tích hợp B (`3b8f8df`) trên cùng snapshot database tạo từ A. Mỗi cặp đo chạy luân phiên 3 lần
+(A–B, B–A, A–B) để tránh lệch do nhiệt độ hay tải nền của máy ảo.
 
-- Check-in (`POST /api/v1/checkins`, `E1`, 4 request đồng thời): độ trễ `p95` giảm từ **706,78 ms** xuống **249,03 ms** (**−64,76%**), `success_rps` tăng từ **7,41** lên **22,55 req/s** (**+204,20%**), RAM đỉnh (`VmRSS`) giảm từ **1.011.400 KiB** xuống **524.012 KiB** (**−48,19%**).
-- So khớp 1.000 hồ sơ (`probe`, 1 luồng): gallery hỗn hợp (50% khác model) giảm `p95` từ **78,55 ms** xuống **20,85 ms** (**−73,45%**); gallery thuần (cùng model) giữ nguyên (**86,61 → 85,85 ms**, **−0,87%**).
-- Tra cứu lịch sử (`GET /api/v1/checkins`, `E2`, 4 request đồng thời): độ trễ `p95` giữ nguyên (**48,70 → 48,68 ms**, **−0,05%**).
-- Kiểm tra rollback transaction (`R1`, 50 lượt): bản A để lại dữ liệu ghi dở ở **10/10** lượt nhánh `business` (`MultipleFacesDetected` sau `flush`); bản B đạt **50/50** lượt không ghi dở dữ liệu.
-- Toàn bộ **121/121** dòng chỉ số của cặp A–B đều đạt kiểm tra đúng đắn đầu ra (`all_oracles_pass = True`). Thời gian nạp model lần đầu (`M1 cold_init_ms`) tăng nhẹ **+2,76%** (**962,34 → 988,85 ms**).
+- Ở 4 request đồng thời, `POST /api/v1/checkins` giảm p95 từ **706,78 ms** xuống **249,03 ms**
+  (−64,76%), throughput tăng từ 7,41 lên 22,55 req/s và RAM đỉnh giảm gần một nửa (từ 1.011.400
+  xuống 524.012 KiB).
+- Khi database có 1.000 profile lẫn một nửa khác model, chi phí đọc và so khớp giảm từ 78,55 ms
+  xuống 20,85 ms (−73,45%). Nếu cả 1.000 profile cùng model hoặc gọi `GET /api/v1/checkins`, thời
+  gian xử lý gần như không đổi.
+- Kiểm tra rollback khi phát sinh lỗi (`R1`, 50 lượt): bản A để sót dữ liệu ghi dở ở 10/10 lượt
+  lỗi nghiệp vụ sau `flush`; bản B sạch hoàn toàn (0/50 lượt lỗi). Toàn bộ 121 dòng chỉ số của
+  cặp A–B đều qua kiểm tra đúng đắn đầu ra.
 
 ## 2. Điều kiện đo
 
 | Hạng mục | Giá trị |
 |---|---|
-| Phiên Kaggle | `a1281bb702ea4b06ad3ad2a86ac4b81c`, accelerator tắt |
-| CPU và RAM | `Intel(R) Xeon(R) CPU @ 2.20GHz`, 4 vCPU (`affinity = [0, 1, 2, 3]`, `quota = 400000 100000`), RAM `32869296 kB` (~31,3 GiB) |
-| Hệ điều hành và Python | `Linux-6.18.55+-x86_64-with-glibc2.39`, Python `3.12.3`, SQLite `3.45.1` |
-| Thư viện chính | `numpy 2.2.6`, `insightface 2.0`, `onnxruntime 1.23.2` (`CPUExecutionProvider`), `uvicorn 0.53.0` |
-| Lock SHA-256 | `ddaac31b49e3ee61f888fb44b63e81b5a4cd1a574dc520babd6aea22eb0f085b` |
+| Máy Kaggle | `Intel(R) Xeon(R) CPU @ 2.20GHz`, 4 vCPU, RAM ~31,3 GiB, accelerator tắt |
+| Hệ điều hành / Python | Linux 6.18.55, glibc 2.39, Python 3.12.3, SQLite 3.45.1 |
+| Thư viện | `numpy 2.2.6`, `insightface 2.0`, `onnxruntime 1.23.2` (CPU), `uvicorn 0.53.0` |
 | Bản gốc A | `247db09d98f4cedcc9ad22fdbd112ba328324aa9` |
-| Bản runner đo | `4930c43e9548f8078ef92472a7b2c278a1c52479` |
-| Nhánh Thành (inference) | `76488497cb388522e985737d75fcd081fc17ad40` |
-| Nhánh Sơn (lọc SQL) | `9c7618bad992d5700bd65c84bb2a3f0c6a5a9ad3` |
 | Bản tích hợp B | `3b8f8df33c27e7d21d5dcb56b91b77c261902b76` |
-| Server và biến luồng | Uvicorn 1 worker trên `127.0.0.1`, SQLite file riêng từ cùng snapshot cho mỗi ô đo; `OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1` |
-| Warm-up và khoảng nghỉ | 5 request warm-up (không tính vào số liệu), nghỉ 2 giây trước khi đo, timeout 60 giây |
+| Các nhánh đo riêng | Inference `7648849`, lọc SQL `9c7618b`, runner `4930c43` |
+| Server | Uvicorn 1 worker trên `127.0.0.1`, mỗi ô đo dùng bản sao riêng của snapshot SQLite |
+| Biến môi trường | `OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1` |
+| Warm-up và nghỉ | 5 request warm-up (bỏ khỏi số liệu), nghỉ 2 giây trước khi đo, timeout 60 giây |
 
-Mỗi ô HTTP khởi động một tiến trình Uvicorn mới từ bản sao sạch của snapshot, đăng nhập xong rồi mới vào warm-up và đo. RAM đỉnh HTTP là `VmRSS` lớn nhất lấy mẫu mỗi 50 ms; các lượt `M1` và `probe` chạy ở tiến trình riêng và ghi `VmHWM` (`M1` gọi `get_embedder()`, còn `probe` gallery không nạp model ONNX).
+RAM đỉnh của các ô HTTP lấy theo `VmRSS` cao nhất đo mỗi 50 ms. Riêng `M1` và `probe` chạy ở
+tiến trình riêng và ghi `VmHWM` (`probe` gallery không nạp ONNX để tránh cộng nhầm RAM của model).
 
-## 3. Kết quả A (`247db09`) vs B (`3b8f8df`) trên Kaggle CPU
+## 3. Đường check-in (`POST /api/v1/checkins`) và embedder
 
-Các số liệu dưới đây là trung vị `[min, max]` qua 3 cặp đo luân phiên A–B / B–A / A–B.
+Số liệu dưới là trung vị `[min, max]` của 3 lượt đo.
 
-| Ô tải | Chỉ số | A median `[min, max]` | B median `[min, max]` | B − A | Thay đổi | Oracle |
-|---|---|---:|---:|---:|---:|---|
-| `E1` (`C=1`) | `p95_ms` | 231,19 `[228,56, 232,08]` | 64,42 `[63,41, 65,02]` | −166,77 ms | −72,13% | PASS |
-| `E1` (`C=1`) | `success_rps` | 4,83 `[4,77, 4,85]` | 16,28 `[16,26, 16,39]` | +11,45 req/s | +237,25% | PASS |
-| `E1` (`C=2`) | `p95_ms` | 332,87 `[325,00, 358,78]` | 113,94 `[101,92, 115,40]` | −218,94 ms | −65,77% | PASS |
-| `E1` (`C=4`, chính) | `p95_ms` | 706,78 `[698,13, 736,83]` | 249,03 `[234,88, 257,89]` | −457,75 ms | −64,76% | PASS |
-| `E1` (`C=4`, chính) | `success_rps` | 7,41 `[7,34, 7,47]` | 22,55 `[22,34, 22,98]` | +15,14 req/s | +204,20% | PASS |
-| `E1` (`C=4`, chính) | `rss_kib` | 1.011.400 `[963k, 1.015k]` | 524.012 `[516k, 573k]` | −487.388 KiB | −48,19% | PASS |
-| `E1` (`C=8`) | `p95_ms` | 1.193,87 `[1.168,4, 1.201,3]` | 562,41 `[495,54, 824,27]` | −631,45 ms | −52,89% | PASS |
-| `E2` (`C=1`) | `p95_ms` | 8,03 `[7,95, 8,09]` | 8,08 `[8,02, 8,13]` | +0,05 ms | +0,64% | PASS |
-| `E2` (`C=2`) | `p95_ms` | 15,57 `[15,56, 16,12]` | 15,58 `[15,13, 15,77]` | +0,01 ms | +0,07% | PASS |
-| `E2` (`C=4`, chính) | `p95_ms` | 48,70 `[47,86, 49,52]` | 48,68 `[48,24, 48,79]` | −0,02 ms | −0,05% | PASS |
-| `E2` (`C=4`, chính) | `rps` | 101,88 `[101,16, 102,40]` | 100,94 `[100,66, 101,25]` | −0,94 req/s | −0,92% | PASS |
-| `E2` (`C=8`) | `p95_ms` | 130,41 `[129,90, 131,26]` | 131,25 `[130,24, 132,34]` | +0,84 ms | +0,64% | PASS |
-| `E3 pure` (`C=1`) | `p95_ms` | 260,07 `[251,41, 266,31]` | 153,75 `[149,38, 153,88]` | −106,32 ms | −40,88% | PASS |
-| `E3 pure` (`C=4`) | `p95_ms` | 932,05 `[921,33, 993,48]` | 796,24 `[711,22, 804,34]` | −135,80 ms | −14,57% | PASS |
-| `E3 mixed` (`C=1`) | `p95_ms` | 266,33 `[257,04, 271,59]` | 88,72 `[84,15, 124,65]` | −177,61 ms | −66,69% | PASS |
-| `E3 mixed` (`C=4`) | `p95_ms` | 897,27 `[877,62, 926,05]` | 445,23 `[438,30, 446,03]` | −452,03 ms | −50,38% | PASS |
-| `probe mixed` (`C=1`) | `p95_ms` | 78,55 `[77,52, 79,36]` | 20,85 `[20,01, 24,68]` | −57,70 ms | −73,45% | PASS |
-| `probe mixed` (`C=1`) | `rps` | 30,77 `[29,72, 31,14]` | 46,72 `[46,20, 47,87]` | +15,95 req/s | +51,85% | PASS |
-| `probe pure` (`C=1`) | `p95_ms` | 86,61 `[86,13, 87,10]` | 85,85 `[84,81, 86,96]` | −0,76 ms | −0,87% | PASS |
-| `M1` (`C=1`, embed) | `p95_ms` | 224,59 `[222,47, 227,97]` | 53,94 `[53,27, 54,27]` | −170,64 ms | −75,98% | PASS |
-| `M1` (`C=1`, embed) | `cold_init_ms` | 962,34 `[952,62, 993,27]` | 988,85 `[981,03, 998,68]` | +26,51 ms | +2,76% | PASS |
+| Ô đo | Chỉ số | Bản A (`247db09`) | Bản B (`3b8f8df`) | Thay đổi |
+|---|---|---:|---:|---:|
+| `E1` (1 luồng) | p95 (ms) | 231,19 `[228,56, 232,08]` | 64,42 `[63,41, 65,02]` | −72,13% |
+| `E1` (1 luồng) | throughput (req/s) | 4,83 `[4,77, 4,85]` | 16,28 `[16,26, 16,39]` | +237,25% |
+| `E1` (2 luồng) | p95 (ms) | 332,87 `[325,00, 358,78]` | 113,94 `[101,92, 115,40]` | −65,77% |
+| `E1` (4 luồng) | p95 (ms) | 706,78 `[698,13, 736,83]` | 249,03 `[234,88, 257,89]` | −64,76% |
+| `E1` (4 luồng) | throughput (req/s) | 7,41 `[7,34, 7,47]` | 22,55 `[22,34, 22,98]` | +204,20% |
+| `E1` (4 luồng) | RAM đỉnh (KiB) | 1.011.400 `[963k, 1.015k]` | 524.012 `[516k, 573k]` | −48,19% |
+| `E1` (8 luồng) | p95 (ms) | 1.193,87 `[1.168,4, 1.201,3]` | 562,41 `[495,54, 824,27]` | −52,89% |
+| `M1` (embed nóng) | p95 (ms) | 224,59 `[222,47, 227,97]` | 53,94 `[53,27, 54,27]` | −75,98% |
+| `M1` (nạp model lần đầu) | cold init (ms) | 962,34 `[952,62, 993,27]` | 988,85 `[981,03, 998,68]` | +2,76% |
 
-Ở mức tải chính `E1 C=4`, độ trễ `p95` giảm 457,75 ms và throughput tăng hơn 3 lần mà không có lỗi HTTP hoặc sai lệch bản ghi check-in. Đường đọc `E2` và gallery 1.000 hồ sơ cùng model (`probe pure`) giữ nguyên mức hiệu năng trước cải tiến. Thời gian khởi tạo nguội `cold_init_ms` ở `M1` tăng nhẹ 26,51 ms (+2,76%) và chỉ xảy ra một lần khi tiến trình server nạp model.
+Trước khi sửa, `FaceAnalysis(name="buffalo_s")` nạp cả 5 model nhưng API chỉ dùng `detection` và
+`recognition`. Bỏ 3 model còn lại (landmark 68/106 điểm và giới tính/tuổi) giúp thời gian embed
+nóng giảm 75,98%, kéo p95 toàn request ở mức 4 luồng giảm 64,76% mà vẫn giữ nguyên vector 512 chiều.
 
-## 4. Quy kết theo nhánh đơn lẻ và kiểm tra R1
+Điểm chậm hơn duy nhất là `cold_init_ms` ở `M1` tăng nhẹ từ 962,34 lên 988,85 ms (+2,76%, khoảng
+26,5 ms). Việc này chỉ xảy ra một lần khi khởi động tiến trình server nên không ảnh hưởng đến thời
+gian trả lời của các request điểm danh.
 
-Để tách rõ đóng góp của từng thay đổi, mỗi nhánh được đo riêng với cùng bản gốc A (`247db09`) trong cùng phiên Kaggle CPU.
+## 4. So khớp 1.000 profile và đường đọc (`GET /api/v1/checkins`)
 
-| Nhánh | Số liệu tách riêng | Kết luận |
-|---|---|---|
-| Inference (`7648849`) | `M1` hot `p95`: `228,28 → 53,81 ms` (−76,43%); `E1 C=4 p95`: `740,86 → 245,41 ms` (−66,88%); `probe mixed`: `78,71 → 79,10 ms` (+0,50%) | Việc chỉ nạp `detection` và `recognition` là nguyên nhân trực tiếp giúp giảm độ trễ `E1` và giảm ~48% RSS của server. |
-| Lọc SQL (`9c7618b`) | `probe mixed C=1 p95`: `78,76 → 20,24 ms` (−74,30%); `probe pure C=1 p95`: `85,60 → 86,69 ms` (+1,27%); `E1 C=4 p95`: `661,37 → 687,15 ms` (+3,90%, trong dải nhiễu `658–725 ms`) | Lọc `model_name` và `embedding_dim` trong SQL giảm mạnh chi phí đọc BLOB khi gallery có nhiều model khác nhau mà không làm chậm gallery thuần. |
-| Transaction (`3b8f8df`) | [R1 trên A](benchmark/phase2/kaggle-23020023-3b8f8df/integrated/R1-23020023-247db09d98f4cedcc9ad22fdbd112ba328324aa9.log): FAIL 10/10 ở nhánh `business` (`MultipleFacesDetected` sau flush để lại `[(21..30, 'unmatched')]`). [R1 trên B](benchmark/phase2/kaggle-23020023-3b8f8df/integrated/R1-23020023-3b8f8df33c27e7d21d5dcb56b91b77c261902b76.log): PASS 50/50 (10/10 `empty` 422 có 1 audit, 10/10 `unmatched` 404 có 1 audit, 10/10 `invalid` 400 có 0 audit, 10/10 `business` 422 có 0 audit, 10/10 `system` 500 có 0 audit) | Không còn dữ liệu ghi dở sau flush ở các nhánh lỗi không được phép lưu audit, đồng thời giữ nguyên 2 nhánh audit `NoFaceDetected` và `UnmatchedFace` có `record_id`. |
+| Ô đo | Chỉ số | Bản A (`247db09`) | Bản B (`3b8f8df`) | Thay đổi |
+|---|---|---:|---:|---:|
+| `probe` (1.000 profile hỗn hợp) | p95 (ms) | 78,55 `[77,52, 79,36]` | 20,85 `[20,01, 24,68]` | −73,45% |
+| `probe` (1.000 profile hỗn hợp) | throughput (req/s) | 30,77 `[29,72, 31,14]` | 46,72 `[46,20, 47,87]` | +51,85% |
+| `probe` (1.000 profile thuần) | p95 (ms) | 86,61 `[86,13, 87,10]` | 85,85 `[84,81, 86,96]` | −0,87% |
+| `E3` (check-in, 1.000 hỗn hợp, 4 luồng) | p95 (ms) | 897,27 `[877,62, 926,05]` | 445,23 `[438,30, 446,03]` | −50,38% |
+| `E3` (check-in, 1.000 thuần, 4 luồng) | p95 (ms) | 932,05 `[921,33, 993,48]` | 796,24 `[711,22, 804,34]` | −14,57% |
+| `E2` (lịch sử, 1 luồng) | p95 (ms) | 8,03 `[7,95, 8,09]` | 8,08 `[8,02, 8,13]` | +0,64% |
+| `E2` (lịch sử, 4 luồng) | p95 (ms) | 48,70 `[47,86, 49,52]` | 48,68 `[48,24, 48,79]` | −0,05% |
+| `E2` (lịch sử, 4 luồng) | throughput (req/s) | 101,88 `[101,16, 102,40]` | 100,94 `[100,66, 101,25]` | −0,92% |
+| `E2` (lịch sử, 8 luồng) | p95 (ms) | 130,41 `[129,90, 131,26]` | 131,25 `[130,24, 132,34]` | +0,64% |
 
-## 5. Nhận xét
+Khi gallery có 500 profile khác model hoặc khác số chiều (`probe mixed`), lọc điều kiện
+`model_name` và `embedding_dim` ngay trong SQL giúp giảm 73,45% độ trễ đọc và so khớp vì không
+còn phải giải mã BLOB của các hàng không tương thích. Ở gallery 1.000 profile cùng model (`probe
+pure`), DB vẫn phải đọc đủ 1.000 vector nên thời gian hầu như giữ nguyên (−0,87%); mức giảm 14,57%
+ở `E3 pure` đến từ phần inference nhanh hơn.
 
-- Bỏ 3 module không dùng của `buffalo_s` (`landmark_3d_68`, `landmark_2d_106`, `genderage`) giúp giảm gần 3/4 thời gian embed nóng và giảm gần một nửa RAM thường trú của server mà vẫn giữ nguyên vector 512 chiều và kết quả top-1.
-- Lọc hồ sơ ngay ở câu lệnh SQL phát huy tác dụng rõ khi database chứa nhiều hồ sơ khác model hoặc khác số chiều (`probe mixed` giảm 73,45%, `E3 mixed` giảm 50,38–66,69%). Khi toàn bộ 1.000 hồ sơ cùng model (`probe pure`), DB vẫn phải trả về đủ 1.000 BLOB nên chi phí `probe` giữ nguyên; phần giảm ở `E3 pure` chủ yếu đến từ bước inference nhanh hơn.
-- Chỉnh `app/api/deps.py::get_session` để phân biệt `NoFaceDetected` / `UnmatchedFace` có `record_id` với các `DomainError` khác loại bỏ được lỗi ghi dở dữ liệu sau `flush()` trên toàn bộ 50 lượt kiểm tra `R1`.
+Đường đọc `GET /api/v1/checkins` (`E2`) giữ nguyên hiệu năng ở cả 1, 2, 4 và 8 luồng (chênh lệch
+dưới 1%, nằm trong dao động giữa các lượt chạy).
+
+## 5. Đóng góp từng nhánh và kiểm tra rollback
+
+Mỗi thay đổi được chạy tách riêng với cùng bản gốc `247db09` trong cùng phiên Kaggle:
+
+- **Nhánh inference (`7648849`):** `M1` hot p95 giảm 76,43% (`228,28 → 53,81 ms`), `E1` 4 luồng giảm
+  66,88% (`740,86 → 245,41 ms`), còn `probe mixed` không đổi (+0,50%). Đây là phần đóng góp chính
+  vào tốc độ và mức giảm RAM của API check-in.
+- **Nhánh lọc SQL (`9c7618b`):** `probe mixed` giảm 74,30% (`78,76 → 20,24 ms`), `probe pure` dao
+  động +1,27% (`85,60 → 86,69 ms`), còn `E1` 4 luồng tăng +3,90% (vẫn nằm trong khoảng dao động
+  658–725 ms của lượt đo này).
+- **Nhánh transaction (`3b8f8df`, kiểm tra `R1`):** trên bản gốc A ([log R1 của A](benchmark/phase2/kaggle-23020023-3b8f8df/integrated/R1-23020023-247db09d98f4cedcc9ad22fdbd112ba328324aa9.log)),
+  40 lượt `empty`, `unmatched`, `invalid`, `system` đạt, nhưng 10/10 lượt nhánh `business`
+  (`MultipleFacesDetected` sau `flush`) để lại bản ghi `unmatched` dở do `get_session` commit mọi
+  `DomainError`. Trên bản B ([log R1 của B](benchmark/phase2/kaggle-23020023-3b8f8df/integrated/R1-23020023-3b8f8df33c27e7d21d5dcb56b91b77c261902b76.log)),
+  cả 50/50 lượt đều sạch dữ liệu dở và vẫn giữ nguyên 20 bản ghi audit của `NoFaceDetected` và
+  `UnmatchedFace` có `record_id`.
 
 ## 6. Giới hạn của phép đo
 
-- **Một worker Uvicorn và SQLite.** Phép đo Kaggle không dùng Docker Compose hay PostgreSQL; kết quả phản ánh cấu hình một worker chạy trực tiếp trong notebook.
-- **Gallery 1.000 hồ sơ được tạo tổng hợp.** Dữ liệu nhiễu sinh bằng seed `23020023` để đo chi phí đọc và so khớp vector, chưa dùng để đánh giá độ chính xác nhận diện (FAR/FRR) trên tập ảnh thực tế nhiều người.
-- **Client chạy cùng máy.** Client tạo tải chạy trên loopback `127.0.0.1` cùng 4 vCPU với server nên cạnh tranh CPU ở mức đồng thời cao (`C=8`).
-- **Tăng nhẹ thời gian khởi tạo nguội.** `M1 cold_init_ms` trên B chậm hơn A khoảng 26,5 ms (+2,76%) và được ghi nhận là kết quả không cải thiện của phép đo.
+- Notebook Kaggle chạy trực tiếp một worker Uvicorn với SQLite, chưa đo lại trên cụm Docker Compose
+  và PostgreSQL.
+- Bộ 1.000 profile của `E3` và `probe` được sinh ngẫu nhiên theo seed `23020023` để đo chi phí đọc
+  và nhân ma trận; nó chưa đánh giá độ chính xác nhận diện (FAR/FRR) trên tập ảnh người thật.
+- Client bắn tải chạy trên cùng máy ảo với server (`127.0.0.1`), nên ở mức 8 luồng cả hai phía cùng
+  cạnh tranh 4 vCPU.
+- Các phép tính phần trăm trong CSV dùng công thức `100 × (A − B) / A` cho độ trễ và `100 × (B − A) / A`
+  cho throughput; `p95` tính theo nearest-rank bao gồm cả request lỗi nếu có.
 
-## 7. Chạy lại và đối chiếu số liệu
+## 7. Chạy lại
 
-Toàn bộ lệnh dựng môi trường, chạy lại cặp đo A/B trên Kaggle CPU và xuất bảng đối chiếu nằm trong [kaggle-23020023.ipynb](benchmark/phase2/kaggle-23020023.ipynb) và script [scripts/phase2_bench.py](../scripts/phase2_bench.py). Trong CSV đối chiếu, phần trăm giảm độ trễ được tính theo `100 × (A − B) / A`, phần trăm tăng throughput theo `100 × (B − A) / A`, và các phân vị `p50`/`p95` dùng nearest-rank sau khi tính cả request lỗi hoặc timeout.
+Mở [kaggle-23020023.ipynb](benchmark/phase2/kaggle-23020023.ipynb) trên Kaggle (Accelerator tắt,
+Internet bật) và chạy lần lượt các cell để tái lập toàn bộ lượt đo bằng [scripts/phase2_bench.py](../scripts/phase2_bench.py).
 
-Để kiểm tra nhanh bộ test đơn vị và kịch bản rollback `R1` trên máy local trước khi chạy Kaggle:
+Để kiểm tra nhanh trên máy thường trước khi chạy Kaggle:
 
 ```bash
 uv sync --python 3.12 --frozen --extra dev
