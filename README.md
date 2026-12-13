@@ -144,10 +144,10 @@ Các hướng cải tiến đề xuất cho Phase 2 (chi tiết tại [phân tí
 
 ## 7. Chạy dự án và tài liệu bàn giao
 
-Mã nguồn bàn giao nằm trên nhánh **`main`** của [GitHub](https://github.com/thanhphu25/face-checkin-service/tree/main).
+Mã nguồn bàn giao nằm trên nhánh **`main`** của [GitHub](https://github.com/trandangduat/face-checkin-service/tree/main).
 
 ```bash
-git clone --branch main https://github.com/thanhphu25/face-checkin-service.git
+git clone --branch main https://github.com/trandangduat/face-checkin-service.git
 cd face-checkin-service
 git rev-parse HEAD
 ```
@@ -197,7 +197,7 @@ Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`3b8
 | Tra cứu lịch sử (`GET /api/v1/checkins`, 4 luồng), độ trễ `p95` | 48,70 ms | 48,68 ms | Giảm 0,05% (không đổi) |
 | Kiểm tra rollback khi có lỗi (50 lượt) | 10/10 lỗi ghi dở | 0/50 lỗi ghi dở | Sạch dữ liệu dở |
 
-Thời gian nạp model lần đầu khi khởi động server tăng nhẹ `2,76%` (`962,34 → 988,85 ms`), nhưng chỉ diễn ra một lần lúc bật ứng dụng nên không ảnh hưởng đến các request điểm danh. Chi tiết điều kiện đo, số liệu đầy đủ và cách chạy lại nằm tại [báo cáo Phase 2](docs/phase2-kaggle.md), [số liệu đo thô](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) và [notebook tái lập](docs/benchmark/phase2/kaggle-23020023.ipynb).
+Thời gian nạp model lần đầu khi khởi động server tăng nhẹ `2,76%` (`962,34 → 988,85 ms`), nhưng chỉ diễn ra một lần lúc bật ứng dụng nên không ảnh hưởng đến các request điểm danh. Chi tiết điều kiện đo, số liệu đầy đủ và cách chạy lại nằm tại [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu đo thô](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) và [notebook lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb).
 
 ## Đối chiếu yêu cầu đề bài
 
@@ -212,7 +212,7 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | Đăng nhập; GET/POST cần xác thực qua middleware | Mục 4, [quyết định Auth](docs/architecture.md#auth); test middleware/RBAC |
 | Đóng gói Docker | Mục 7, [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [hướng dẫn vận hành](docs/running.md) |
 | Kiểm thử tải trên Kaggle CPU | Mục 5, [baseline](docs/phase-1-benchmark.md), [notebook Kaggle](https://www.kaggle.com/code/tphu25/face-checkin-benchmark) |
-| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-kaggle.md), [số liệu Kaggle](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) |
+| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu Kaggle](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) |
 
 ## Phụ lục: Danh mục tài liệu
 
@@ -228,7 +228,7 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | [Baseline Phase 1](docs/phase-1-benchmark.md) | Điều kiện đo, số liệu Kaggle CPU, giới hạn và cách chạy lại hoặc so sánh trước/sau | Đánh giá hiệu năng hoặc chuẩn bị đo Phase 2 |
 | [Số liệu gốc](docs/benchmark/) | CSV và metadata của lượt đo baseline | Kiểm tra lại số liệu trong báo cáo |
 | [Phân tích cải tiến Phase 2](docs/phase-2-improvements.md) | Vấn đề V01–V09, hướng thử nghiệm, tiêu chí và quy trình đánh giá | Chọn và triển khai cải tiến Phase 2 |
-| [Báo cáo Phase 2](docs/phase2-kaggle.md) | Kết quả đo A/B trên Kaggle CPU, quy kết theo nhánh và kiểm tra rollback R1 | Đối chiếu kết quả trước/sau cải tiến |
-| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) | CSV, JSON, log từng lượt đo và [notebook tái lập](docs/benchmark/phase2/kaggle-23020023.ipynb) | Kiểm tra lại số liệu gốc Phase 2 |
+| [Báo cáo Phase 2](docs/phase2-benchmark.md) | Lý do chọn 3 cải tiến, cách xử lý và kết quả đo trước/sau trên Kaggle CPU | Đối chiếu kết quả trước/sau cải tiến |
+| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) | CSV, JSON, log từng lượt đo, [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) và [bản lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb) | Kiểm tra lại số liệu gốc Phase 2 |
 
 
