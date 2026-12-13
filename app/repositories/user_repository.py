@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.domain.entities import User
 from app.domain.ports import UserRepository
 from app.models import UserORM
+from app.repositories.face_profile_repository import invalidate_candidate_matrix_cache
 from app.repositories.mappers import user_to_domain
 
 
@@ -40,3 +41,4 @@ class SQLAlchemyUserRepository(UserRepository):
         if row is not None:
             self._session.delete(row)
             self._session.flush()
+            invalidate_candidate_matrix_cache(self._session.get_bind())

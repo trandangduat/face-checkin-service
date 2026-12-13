@@ -185,7 +185,7 @@ Trong Phase 2, nhóm thực hiện ba thay đổi chính dựa trên các nút t
 2. **Tối ưu truy vấn và so khớp hồ sơ khuôn mặt:** lọc hồ sơ tương thích ngay trong SQL, bổ sung composite index phủ và cache ma trận vector đã chuẩn hóa trong RAM (tự động nạp lại khi có thay đổi).
 3. **Chống ghi dở dữ liệu khi phát sinh lỗi:** chỉ commit transaction khi request thành công hoặc khi `NoFaceDetected`/`UnmatchedFace` đã tạo bản ghi audit hợp lệ; mọi lỗi khác đều rollback.
 
-Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`5e5091b`) trên cùng cấu hình Kaggle CPU 4 vCPU, SQLite, Uvicorn một worker (trung vị qua 3 cặp đo luân phiên dùng chung dữ liệu mẫu):
+Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`5e5091b`) trên cùng cấu hình Kaggle CPU 4 vCPU, SQLite, Uvicorn một worker (trung vị qua 3 cặp đo luân phiên dùng chung dữ liệu mẫu; số liệu ở mục 5 là baseline PostgreSQL Phase 1, còn bảng này đo cặp đối chứng trên SQLite):
 
 | Hạng mục kiểm tra | Trước cải tiến (`247db09`) | Sau cải tiến (`5e5091b`) | Thay đổi |
 |---|---:|---:|---|
@@ -196,7 +196,7 @@ Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`5e5
 | Đọc & so khớp 1.000 hồ sơ (cùng mô hình AI), độ trễ `p95` | 95,29 ms | 1,26 ms | Giảm 98,68% |
 | Điểm danh toàn luồng 1.000 hồ sơ cùng mô hình AI (4 luồng), `p95` | 881,07 ms | 239,29 ms | Giảm 72,84% |
 | Tra cứu lịch sử (`GET /api/v1/checkins`, 4 luồng), độ trễ `p95` | 49,38 ms | 48,70 ms | Giảm 1,39% (không đổi) |
-| Kiểm tra rollback khi có lỗi (50 lượt) | 10/10 lỗi ghi dở | 0/50 lỗi ghi dở | Sạch dữ liệu dở |
+| Kiểm tra rollback khi có lỗi (10 lượt giả lập lỗi nghiệp vụ sau ghi tạm) | 10/10 lỗi ghi dở | 0/10 lỗi ghi dở (50/50 lượt đạt) | Sạch dữ liệu dở |
 
 Thời gian nạp mô hình AI lần đầu khi khởi động server tăng nhẹ `1,71%` (`1.008,28 → 1.025,53 ms`), nhưng chỉ diễn ra một lần lúc bật ứng dụng nên không ảnh hưởng đến các request điểm danh. Chi tiết điều kiện đo, số liệu đầy đủ và cách chạy lại nằm tại [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu đo thô](docs/benchmark/phase2/kaggle-final-5e5091b/) và [notebook lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb).
 
@@ -230,6 +230,6 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | [Số liệu gốc](docs/benchmark/) | CSV và metadata của lượt đo baseline | Kiểm tra lại số liệu trong báo cáo |
 | [Phân tích cải tiến Phase 2](docs/phase-2-improvements.md) | Vấn đề V01–V09, hướng thử nghiệm, tiêu chí và quy trình đánh giá | Chọn và triển khai cải tiến Phase 2 |
 | [Báo cáo Phase 2](docs/phase2-benchmark.md) | Lý do chọn 3 cải tiến, cách xử lý và kết quả đo trước/sau trên Kaggle CPU | Đối chiếu kết quả trước/sau cải tiến |
-| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-final-5e5091b/) | CSV, JSON, log từng lượt đo, [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) và [bản lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb) | Kiểm tra lại số liệu gốc Phase 2 |
+| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-final-5e5091b/) | Bảng tổng hợp CSV, 4 file kiểm chứng rollback, metadata phần cứng mẫu, [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) và [bản lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb) | Kiểm tra lại số liệu gốc Phase 2 |
 
 

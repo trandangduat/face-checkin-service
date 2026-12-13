@@ -56,7 +56,11 @@ class FaceProfileRepository(ABC):
         self, *, model_name: str, embedding_dim: int
     ) -> CandidateMatrix | None:
         """Return pre-normalized candidate embeddings and IDs in stable order."""
-        candidates = self.list_candidates(model_name=model_name, embedding_dim=embedding_dim)
+        candidates = [
+            profile
+            for profile in self.list_candidates(model_name=model_name, embedding_dim=embedding_dim)
+            if profile.id is not None
+        ]
         if not candidates:
             return None
         matrix = np.stack([normalize_embedding(profile.embedding) for profile in candidates])

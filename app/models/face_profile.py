@@ -19,7 +19,7 @@ class FaceProfileORM(Base):
     __tablename__ = "face_profiles"
     __table_args__ = (
         CheckConstraint("embedding_dim > 0", name="dim"),
-        Index("ix_face_profiles_model_dim_id", "model_name", "embedding_dim", "id"),
+        Index("ix_face_profiles_model_dim_id", "model_name", "embedding_dim", "id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(PkType, Identity(always=True), primary_key=True)

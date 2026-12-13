@@ -62,12 +62,14 @@ runtime = FaceAnalysis(
 
 Bảng dưới đối chiếu toàn luồng điểm danh `POST /api/v1/checkins` (lấy trung vị qua 3 cặp đo luân phiên):
 
-| Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | Throughput trước (req/s) | Throughput sau (req/s) | Thay đổi Throughput | RAM Peak trước (KiB) | RAM Peak sau (KiB) | Thay đổi RAM Peak |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 170,11 | 57,42 | −66,25% | 6,30 | 17,91 | +184,24% | 576.336 | 308.096 | −46,54% |
-| 2 | 277,38 | 88,92 | −67,94% | 8,15 | 24,56 | +201,43% | 792.292 | 530.188 | −33,08% |
-| 4 | 599,09 | 224,98 | −62,45% | 8,59 | 25,40 | +195,82% | 907.440 | 529.416 | −41,66% |
-| 8 | 1.018,11 | 743,10 | −27,01% | 9,51 | 23,96 | +151,84% | 1.230.108 | 677.624 | −44,91% |
+| Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | `p99` trước (ms) | `p99` sau (ms) | Thay đổi `p99` | Throughput trước (req/s) | Throughput sau (req/s) | Thay đổi Throughput | CPU máy trước → sau | RAM Peak trước (KiB) | RAM Peak sau (KiB) | Thay đổi RAM Peak |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 170,11 | 57,42 | −66,25% | 207,31 | 60,05 | −71,03% | 6,30 | 17,91 | +184,24% | 75,7% → 81,8% | 576.336 | 308.096 | −46,54% |
+| 2 | 277,38 | 88,92 | −67,94% | 301,59 | 109,91 | −63,56% | 8,15 | 24,56 | +201,43% | 95,5% → 98,0% | 792.292 | 530.188 | −33,08% |
+| 4 | 599,09 | 224,98 | −62,45% | 683,31 | 381,65 | −44,15% | 8,59 | 25,40 | +195,82% | 99,4% → 98,7% | 907.440 | 529.416 | −41,66% |
+| 8 | 1.018,11 | 743,10 | −27,01% | 1.073,27 | 1.518,21 | +41,46% | 9,51 | 23,96 | +151,84% | 99,5% → 92,3% | 1.230.108 | 677.624 | −44,91% |
+
+Khoảng dao động `p95` qua 3 cặp đo tại mức 4 luồng không hề chồng lấn: bản gốc `[553,94–625,29 ms]` so với bản sau cải tiến `[223,77–225,45 ms]`. Tuy nhiên, ở mức 8 luồng có một điểm suy giảm cần ghi nhận thẳng: dù độ trễ trung vị `p50` giảm 72,62% (`830,11 → 227,31 ms`) và `p95` giảm 27,01%, phân vị đuôi `p99` tăng **41,46%** (`1.073,27 [1.041,88–1.124,21]` lên `1.518,21 [1.430,52–1.753,73] ms`) vì ở mức 8 luồng cả server lẫn tiến trình bắn tải cùng tranh chấp 4 vCPU, cộng thêm tập 60 mẫu khiến `p99` phản ánh đúng request chậm nhất trong lượt.
 
 Khi đo tách riêng bước xử lý mô hình AI ở mức 1 luồng:
 
@@ -98,27 +100,27 @@ Cơ chế tự hủy cache khi thêm/xóa hồ sơ hoặc xóa tài khoản cùn
 
 ### Kết quả đo sau cải tiến
 
-Kết quả đo trên Kaggle CPU với tập 1.000 hồ sơ cho cả bước đọc + so khớp tách riêng lẫn toàn luồng điểm danh:
+Kết quả đo trên Kaggle CPU với tập 1.000 hồ sơ (lưu ý phép đo tách riêng `Đọc & so khớp` chạy trực tiếp trong tiến trình Python nên dùng đơn vị `lượt/giây (in-process)`, khác với phép đo toàn luồng qua HTTP `req/s`):
 
-| Kịch bản kiểm tra | Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | Throughput trước (req/s) | Throughput sau (req/s) | Thay đổi Throughput |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Đọc & so khớp 1.000 hồ sơ hỗn hợp (nửa khác mô hình AI) | 1 | 87,29 | 1,00 | −98,85% | 30,19 | 1.093,12 | +3.520,93% |
-| Đọc & so khớp 1.000 hồ sơ cùng mô hình AI | 1 | 95,29 | 1,26 | −98,68% | 24,11 | 915,26 | +3.696,83% |
-| Điểm danh toàn luồng · 1.000 hồ sơ hỗn hợp | 1 | 225,05 | 57,48 | −74,46% | 5,83 | 18,03 | +209,32% |
-| Điểm danh toàn luồng · 1.000 hồ sơ hỗn hợp | 4 | 843,46 | 224,10 | −73,43% | 6,68 | 24,30 | +263,64% |
-| Điểm danh toàn luồng · 1.000 hồ sơ cùng mô hình AI | 1 | 244,83 | 59,59 | −75,66% | 5,45 | 17,71 | +225,03% |
-| Điểm danh toàn luồng · 1.000 hồ sơ cùng mô hình AI | 4 | 881,07 | 239,29 | −72,84% | 6,18 | 24,48 | +296,29% |
+| Kịch bản kiểm tra | Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | `p99` trước → sau (ms) | Throughput / tốc độ trước | Throughput / tốc độ sau | Thay đổi |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Đọc & so khớp 1.000 hồ sơ hỗn hợp (in-process, lượt/giây) | 1 | 87,29 | 1,00 | −98,85% | 90,78 → 1,56 | 30,19 | 1.093,12 | +3.520,93% |
+| Đọc & so khớp 1.000 hồ sơ cùng mô hình AI (in-process, lượt/giây) | 1 | 95,29 | 1,26 | −98,68% | 96,89 → 1,84 | 24,11 | 915,26 | +3.696,83% |
+| Điểm danh toàn luồng · 1.000 hồ sơ hỗn hợp (HTTP, req/s) | 1 | 225,05 | 57,48 | −74,46% | 248,61 → 58,69 | 5,83 | 18,03 | +209,32% |
+| Điểm danh toàn luồng · 1.000 hồ sơ hỗn hợp (HTTP, req/s) | 4 | 843,46 | 224,10 | −73,43% | 966,61 → 295,33 | 6,68 | 24,30 | +263,64% |
+| Điểm danh toàn luồng · 1.000 hồ sơ cùng mô hình AI (HTTP, req/s) | 1 | 244,83 | 59,59 | −75,66% | 261,81 → 79,55 | 5,45 | 17,71 | +225,03% |
+| Điểm danh toàn luồng · 1.000 hồ sơ cùng mô hình AI (HTTP, req/s) | 4 | 881,07 | 239,29 | −72,84% | 1.096,49 → 382,49 | 6,18 | 24,48 | +296,29% |
 
 Để chắc chắn các thay đổi không ảnh hưởng xấu đến luồng tra cứu dữ liệu, nhóm đo đối chứng thêm API tra cứu lịch sử `GET /api/v1/checkins` (1.000 request mỗi mức):
 
-| Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | Throughput trước (req/s) | Throughput sau (req/s) |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 8,81 | 9,03 | +2,55% | 121,08 | 121,01 |
-| 2 | 17,31 | 17,15 | −0,93% | 135,38 | 137,09 |
-| 4 | 49,38 | 48,70 | −1,39% | 104,10 | 105,57 |
-| 8 | 131,10 | 132,69 | +1,22% | 72,80 | 73,79 |
+| Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | `p99` trước → sau (ms) | Throughput trước (req/s) | Throughput sau (req/s) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 8,81 | 9,03 | +2,55% | 9,50 → 9,82 | 121,08 | 121,01 |
+| 2 | 17,31 | 17,15 | −0,93% | 18,51 → 18,62 | 135,38 | 137,09 |
+| 4 | 49,38 | 48,70 | −1,39% | 55,27 → 56,27 | 104,10 | 105,57 |
+| 8 | 131,10 | 132,69 | +1,22% | 173,93 → 167,48 | 72,80 | 73,79 |
 
-Sau cải tiến, bước đọc và so khớp 1.000 hồ sơ giảm gần 99% (từ 87–95 ms xuống còn 1,00–1,26 ms) trên cả tập hỗn hợp lẫn tập cùng mô hình AI. Nhờ vậy, điểm danh 4 luồng với 1.000 hồ sơ đạt 239,29 ms (`24,48 req/s`), gần như ngang bằng với khi chỉ có 1 hồ sơ (`224,98 ms`, `25,40 req/s`), triệt tiêu hoàn toàn nút thắt so khớp ở quy mô 1.000 hồ sơ. API tra cứu lịch sử giữ nguyên hiệu năng qua cả 4 mức tải.
+Sau cải tiến, bước đọc và so khớp 1.000 hồ sơ giảm gần 99% (từ 87–95 ms xuống còn 1,00–1,26 ms) trên cả tập hỗn hợp lẫn tập cùng mô hình AI; khoảng `p95` tại 4 luồng với 1.000 hồ sơ cùng mô hình không chồng lấn (`[880,81–954,83 ms]` xuống `[229,34–245,72 ms]`). Nhờ vậy, điểm danh 4 luồng với 1.000 hồ sơ đạt 239,29 ms (`24,48 req/s`), gần như ngang bằng với khi chỉ có 1 hồ sơ (`224,98 ms`, `25,40 req/s`), giải quyết dứt điểm nút thắt so khớp ở quy mô 1.000 hồ sơ trên cấu hình 1 worker. API tra cứu lịch sử giữ nguyên hiệu năng qua cả 4 mức tải.
 
 ## 4. Cải tiến 3: Chống ghi dở dữ liệu khi phát sinh lỗi (Toàn vẹn dữ liệu · V03)
 
@@ -140,9 +142,9 @@ Nhóm thu hẹp quy tắc xác nhận lưu giao dịch trong [app/api/deps.py](.
 | Ảnh không khớp hồ sơ nào (HTTP 404) | 10/10 giữ đủ 1 bản ghi lịch sử | 10/10 giữ đủ 1 bản ghi lịch sử |
 | Ảnh rỗng hoặc hỏng (HTTP 400) | 0/10 ghi dở | 0/10 ghi dở |
 | Lỗi hệ thống sau khi ghi tạm (HTTP 500) | 0/10 ghi dở | 0/10 ghi dở |
-| Lỗi ảnh nhiều khuôn mặt sau khi ghi tạm (HTTP 422) | 10/10 để sót bản ghi dở | 0/10 ghi dở (rollback sạch) |
+| Lỗi nghiệp vụ giả lập sau khi ghi tạm bản ghi `unmatched` (kiểm thử phòng ngừa) | 10/10 để sót bản ghi dở | 0/10 ghi dở (rollback sạch) |
 
-Lý do chỉ riêng kịch bản cuối cùng để sót dữ liệu dở trên bản gốc:
+Lý do chỉ riêng kịch bản cuối cùng để sót dữ liệu dở trên bản gốc (lưu ý: trong luồng sản phẩm hiện tại, lỗi nhiều khuôn mặt được phát hiện trước khi ghi database nên tình huống này là bài kiểm thử phòng ngừa cho các nghiệp vụ ghi nhiều bảng về sau):
 - Hai kịch bản đầu (không có mặt, không khớp ai) bắt buộc phải lưu 1 bản ghi lịch sử thất bại theo đặc tả.
 - Kịch bản ảnh rỗng hoặc hỏng bị chặn ngay ở bước kiểm tra đầu vào, chưa hề ghi gì xuống database.
 - Kịch bản lỗi hệ thống (HTTP 500) vốn đã được bản gốc tự động hủy giao dịch.

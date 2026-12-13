@@ -1,4 +1,6 @@
-from datetime import UTC, datetime
+import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -211,5 +213,91 @@ def test_gallery_cache_raises_on_corrupt_embedding_bytes(tmp_path: Path) -> None
             repo = SQLAlchemyFaceProfileRepository(s)
             with pytest.raises(ValueError, match="Corrupt embedding"):
                 repo.get_candidate_matrix(model_name="buffalo_s", embedding_dim=4)
+    finally:
+        engine.dispose()
+
+
+def test_gallery_cache_handles_sqlite_rowid_reuse_after_delete_and_reregister(
+    tmp_path: Path,
+) -> None:
+    factory, engine = _make_session_factory(tmp_path)
+    try:
+        v_user1 = normalize_embedding(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32))
+        v_user2 = normalize_embedding(np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32))
+
+        with factory() as s:
+            u1 = _seed_user(s, "reuse1@example.com")
+            u2 = _seed_user(s, "reuse2@example.com")
+            assert u1.id is not None and u2.id is not None
+            p1 = _seed_profile(s, u1.id, v_user1)
+            assert p1.id == 1
+
+        # Warm the cache with profile id=1 belonging to user 1
+        with factory() as s:
+            m1 = SQLAlchemyFaceProfileRepository(s).get_candidate_matrix(
+                model_name="buffalo_s", embedding_dim=4
+            )
+            assert m1 is not None
+            assert m1.user_ids == (u1.id,)
+
+        # Delete profile id=1, then re-register a different face for user 2 (SQLite reuses id=1)
+        with factory() as s:
+            assert p1.id is not None
+            SQLAlchemyFaceProfileRepository(s).delete(p1.id)
+            s.commit()
+
+        with factory() as s:
+            assert u2.id is not None
+            p2 = SQLAlchemyFaceProfileRepository(s).add(
+                FaceProfile(
+                    id=None,
+                    user_id=u2.id,
+                    embedding=v_user2,
+                    model_name="buffalo_s",
+                    created_at=datetime.now(UTC) + timedelta(seconds=1),
+                )
+            )
+            s.commit()
+            assert p2.id == 1
+
+        # New owner's face must match user 2; deleted owner's face must be rejected
+        with factory() as s:
+            svc_new = CheckInService(
+                SQLAlchemyCheckInRepository(s),
+                SQLAlchemyFaceProfileRepository(s),
+                _FixedEmbedder(v_user2),
+                threshold=0.4,
+            )
+            rec = svc_new.check_in(b"img")
+            s.commit()
+            assert rec.user_id == u2.id
+            assert rec.matched_face_profile_id == 1
+
+        with factory() as s:
+            svc_old = CheckInService(
+                SQLAlchemyCheckInRepository(s),
+                SQLAlchemyFaceProfileRepository(s),
+                _FixedEmbedder(v_user1),
+                threshold=0.4,
+            )
+            with pytest.raises(UnmatchedFace):
+                svc_old.check_in(b"img")
+    finally:
+        engine.dispose()
+
+
+def test_gallery_cache_fingerprint_uses_covering_index(tmp_path: Path) -> None:
+    factory, engine = _make_session_factory(tmp_path)
+    try:
+        db_path = tmp_path / "gallery_cache.db"
+        with closing(sqlite3.connect(db_path)) as conn:
+            plan = conn.execute(
+                "EXPLAIN QUERY PLAN "
+                "SELECT count(id), coalesce(max(id), 0), coalesce(sum(id), 0), max(created_at) "
+                "FROM face_profiles WHERE model_name=? AND embedding_dim=?",
+                ("buffalo_s", 512),
+            ).fetchall()
+        plan_text = " ".join(str(row) for row in plan)
+        assert "COVERING INDEX ix_face_profiles_model_dim_id" in plan_text
     finally:
         engine.dispose()

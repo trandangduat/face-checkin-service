@@ -119,11 +119,14 @@ danh, các liên kết tới user/profile đã xóa được đặt rỗng.
 
 **Lựa chọn:** PostgreSQL cho triển khai thực tế, SQLite cho local và test nhanh. Alembic quản lý
 schema. Session nghiệp vụ theo request; Repository chỉ flush, dependency commit hoặc rollback.
-Lỗi domain vẫn commit để giữ lịch sử điểm danh thất bại; lỗi hệ thống rollback.
+Chỉ commit khi request thành công hoặc khi `NoFaceDetected`/`UnmatchedFace` đã tạo sẵn `record_id`
+audit hợp lệ; mọi `DomainError` khác và lỗi hệ thống đều rollback.
 
 **Lý do và đánh đổi:** Repository tách database khỏi nghiệp vụ nhưng phải kiểm tra mapping và
-ràng buộc trên cả hai backend. Thời gian chuẩn hóa UTC; lịch sử được giữ khi xóa user/profile,
-các liên kết tương ứng thành rỗng. Hồ sơ khuôn mặt bị xóa theo user.
+ràng buộc trên cả hai backend. Việc thu hẹp điều kiện commit ngăn sót dữ liệu dở khi lỗi nghiệp vụ
+phát sinh sau bước ghi tạm, với đánh đổi là audit thất bại phụ thuộc vào việc service đã tạo
+record trước khi raise. Thời gian chuẩn hóa UTC; lịch sử được giữ khi xóa user/profile, các liên
+kết tương ứng thành rỗng. Hồ sơ khuôn mặt bị xóa theo user.
 
 **Khi cần xem lại:** nghiệp vụ ghi nhiều bảng cần tính nguyên tử thì đánh giá Unit of Work và
 ranh giới transaction tại use case; đổi database phải kiểm tra lại migration và ràng buộc.
@@ -143,12 +146,17 @@ token riêng; bỏ hỗ trợ PBKDF2 sau khi chuyển hết hash cũ.
 
 ### Embedding
 
-**Lựa chọn:** InsightFace buffalo_s chạy CPU, model được tạo khi cần và tái sử dụng trong process.
-Embedding float32, L2-normalized, lưu dạng bytes kèm model và dimension. Service chỉ so khớp hồ sơ
-cùng model/dimension, chọn cosine score cao nhất đạt ngưỡng mặc định 0.40; lưu ngưỡng cùng record.
+**Lựa chọn:** InsightFace buffalo_s chạy CPU (Phase 2 giới hạn nạp đúng 2 module `detection` và
+`recognition`), model được tạo khi cần và tái sử dụng trong process. Embedding float32,
+L2-normalized, lưu dạng bytes kèm model và dimension. Repository lọc theo model/dimension trong
+SQL qua composite index `ix_face_profiles_model_dim_id` và cache ma trận đã chuẩn hóa trong RAM
+(hủy cache chủ động khi thêm/xóa và kiểm tra dấu vân tay DB mỗi lượt). Service chọn cosine score
+cao nhất đạt ngưỡng mặc định 0.40; lưu ngưỡng cùng record.
 
-**Lý do và đánh đổi:** phù hợp máy dev/Kaggle, lưu trữ gọn và giữ matching độc lập với DB. Tuy nhiên,
-chi phí tải và quét hồ sơ tăng theo dữ liệu; ngưỡng hiện tại chưa được đánh giá trên tập ảnh thực tế.
+**Lý do và đánh đổi:** phù hợp máy dev/Kaggle, lưu trữ gọn, giữ matching độc lập với DB và giảm
+mạnh chi phí suy luận cũng như đọc lặp 1.000+ hồ sơ. Tuy nhiên, cache RAM nằm theo từng tiến
+trình nên khi mở rộng nhiều worker cần đồng bộ cache; ngưỡng hiện tại chưa được đánh giá trên tập
+ảnh thực tế.
 
 **Khi cần xem lại:** tốc độ hoặc độ chính xác không đạt yêu cầu. Đổi model cần tạo lại embedding
 hoặc tách hồ sơ theo model; không trộn vector khác model dù cùng dimension.
@@ -174,8 +182,9 @@ khỏi cache container; mỗi tiến trình giữ một bản model trong RAM. D
 GET/DELETE face-profile/check-in cũng có thể kích hoạt tải/nạp model. Health hiện chỉ kiểm tra
 handler HTTP; kiểm tra model và luồng nhận diện là bước xác minh riêng sau khi dựng stack.
 
-**Lý do và đánh đổi:** giữ triển khai đơn giản, tránh chi phí cache/index khi chưa có số đo chứng
-minh nhu cầu. Migration chạy một lần trước app để tránh các replica cùng nâng schema.
+**Lý do và đánh đổi:** giữ triển khai đơn giản — Phase 2 chỉ bổ sung cache ma trận trong RAM và
+composite index SQL khi đã có số đo chứng minh nút thắt, vẫn tránh dựng thêm Redis, pgvector hay
+FAISS. Migration chạy một lần trước app để tránh các replica cùng nâng schema.
 Khóa dependency giúp tái lập package; build hai giai đoạn và loại dữ liệu phụ giảm thành phần
 trong image chạy. Base image hiện chưa khóa theo digest, nên không bảo đảm image giống hệt ở mọi
 lần build. Tải model lúc dùng giúp tách model khỏi image nhưng tạo độ trễ lần đầu và yêu cầu

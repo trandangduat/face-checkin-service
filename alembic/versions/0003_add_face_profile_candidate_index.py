@@ -19,7 +19,7 @@ def upgrade() -> None:
     op.create_index(
         "ix_face_profiles_model_dim_id",
         "face_profiles",
-        ["model_name", "embedding_dim", "id"],
+        ["model_name", "embedding_dim", "id", "created_at"],
         unique=False,
     )
 

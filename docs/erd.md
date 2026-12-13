@@ -70,8 +70,11 @@ Một vector 512 chiều chiếm 2.048 byte, không tính overhead của row. Po
 lưu BLOB. Bytes gọn hơn JSON; database chưa làm vector search. Model/dimension phải khớp trước
 khi so sánh; không trộn vector khác model dù cùng dimension.
 
-Index theo user_id phục vụ lọc profile và kiểm tra dữ liệu chủ sở hữu. Repository chuyển bytes
-thành bản copy mảng NumPy; API chỉ trả metadata profile, không trả embedding hoặc lưu ảnh gốc.
+Index theo user_id phục vụ lọc profile và kiểm tra dữ liệu chủ sở hữu; composite index
+`ix_face_profiles_model_dim_id` trên `(model_name, embedding_dim, id, created_at)` (migration 0003)
+phục vụ lọc ứng viên tương thích và kiểm tra dấu vân tay cache ngay trên chỉ mục. Repository
+chuyển bytes thành bản copy mảng NumPy; API chỉ trả metadata profile, không trả embedding hoặc lưu
+ảnh gốc.
 
 ## 4. Check-in record
 
