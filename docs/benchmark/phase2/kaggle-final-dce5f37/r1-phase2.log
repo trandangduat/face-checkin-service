@@ -4,6 +4,6 @@ test_r1_ten_independent_requests_per_case (__main__.TransactionTests.test_r1_ten
 ok
 
 ----------------------------------------------------------------------
-Ran 2 tests in 5.487s
+Ran 2 tests in 4.617s
 
 OK
