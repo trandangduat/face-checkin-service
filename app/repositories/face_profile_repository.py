@@ -1,11 +1,22 @@
+import threading
+import weakref
+
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import Engine, func, select
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from app.domain.entities import FaceProfile
+from app.domain.embeddings import normalize_embedding
+from app.domain.entities import CandidateMatrix, FaceProfile
 from app.domain.ports import FaceProfileRepository
 from app.models import FaceProfileORM
 from app.repositories.mappers import face_profile_to_domain
+
+_CACHE_LOCK = threading.Lock()
+_GALLERY_CACHE: weakref.WeakKeyDictionary[
+    Engine,
+    dict[tuple[str, int], tuple[tuple[int, int, int], CandidateMatrix]],
+] = weakref.WeakKeyDictionary()
 
 
 class SQLAlchemyFaceProfileRepository(FaceProfileRepository):
@@ -45,6 +56,73 @@ class SQLAlchemyFaceProfileRepository(FaceProfileRepository):
             .order_by(FaceProfileORM.id)
         )
         return [face_profile_to_domain(row) for row in self._session.scalars(statement).all()]
+
+    def get_candidate_matrix(
+        self, *, model_name: str, embedding_dim: int
+    ) -> CandidateMatrix | None:
+        """Return cached normalized candidate matrix, refreshing when DB fingerprint changes."""
+        count, max_id, sum_id = self._session.execute(
+            select(
+                func.count(FaceProfileORM.id),
+                func.coalesce(func.max(FaceProfileORM.id), 0),
+                func.coalesce(func.sum(FaceProfileORM.id), 0),
+            ).where(
+                FaceProfileORM.model_name == model_name,
+                FaceProfileORM.embedding_dim == embedding_dim,
+            )
+        ).one()
+        if count == 0:
+            return None
+
+        fingerprint = (int(count), int(max_id), int(sum_id))
+        cache_key = (model_name, embedding_dim)
+        bind = self._session.get_bind()
+        engine = bind.engine if isinstance(bind, Connection) else bind
+
+        with _CACHE_LOCK:
+            engine_cache = _GALLERY_CACHE.get(engine)
+            if engine_cache is not None:
+                cached = engine_cache.get(cache_key)
+                if cached is not None and cached[0] == fingerprint:
+                    return cached[1]
+
+        statement = (
+            select(FaceProfileORM.id, FaceProfileORM.user_id, FaceProfileORM.embedding)
+            .where(
+                FaceProfileORM.model_name == model_name,
+                FaceProfileORM.embedding_dim == embedding_dim,
+            )
+            .order_by(FaceProfileORM.id)
+        )
+        rows = self._session.execute(statement).all()
+        if not rows:
+            return None
+
+        profile_ids: list[int] = []
+        user_ids: list[int] = []
+        vectors: list[np.ndarray] = []
+        for profile_id, user_id, raw in rows:
+            vector = np.frombuffer(raw, dtype="<f4")
+            if vector.size != embedding_dim:
+                raise ValueError(
+                    f"Corrupt embedding for face profile {profile_id}: "
+                    f"expected {embedding_dim} values, got {vector.size}"
+                )
+            profile_ids.append(int(profile_id))
+            user_ids.append(int(user_id))
+            vectors.append(normalize_embedding(vector))
+
+        matrix = np.ascontiguousarray(np.stack(vectors), dtype=np.float32)
+        candidate_matrix = CandidateMatrix(
+            profile_ids=tuple(profile_ids),
+            user_ids=tuple(user_ids),
+            embeddings=matrix,
+        )
+
+        with _CACHE_LOCK:
+            engine_cache = _GALLERY_CACHE.setdefault(engine, {})
+            engine_cache[cache_key] = (fingerprint, candidate_matrix)
+        return candidate_matrix
 
     def list_by_user(self, user_id: int) -> list[FaceProfile]:
         statement = (

@@ -1,4 +1,11 @@
-from app.domain.entities import CheckInRecord, CheckInStatus, FaceProfile, Role, User
+from app.domain.entities import (
+    CandidateMatrix,
+    CheckInRecord,
+    CheckInStatus,
+    FaceProfile,
+    Role,
+    User,
+)
 from app.domain.errors import (
     AuthenticationFailed,
     CheckInNotFound,
@@ -25,6 +32,7 @@ from app.domain.ports import (
 
 __all__ = [
     "AuthenticationFailed",
+    "CandidateMatrix",
     "CheckInRecord",
     "CheckInNotFound",
     "CheckInRepository",

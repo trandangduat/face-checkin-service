@@ -3,7 +3,8 @@ from datetime import datetime
 
 import numpy as np
 
-from app.domain.entities import CheckInRecord, FaceProfile, User
+from app.domain.embeddings import normalize_embedding
+from app.domain.entities import CandidateMatrix, CheckInRecord, FaceProfile, User
 
 
 class UserRepository(ABC):
@@ -50,6 +51,20 @@ class FaceProfileRepository(ABC):
             and profile.embedding.ndim == 1
             and profile.embedding.size == embedding_dim
         ]
+
+    def get_candidate_matrix(
+        self, *, model_name: str, embedding_dim: int
+    ) -> CandidateMatrix | None:
+        """Return pre-normalized candidate embeddings and IDs in stable order."""
+        candidates = self.list_candidates(model_name=model_name, embedding_dim=embedding_dim)
+        if not candidates:
+            return None
+        matrix = np.stack([normalize_embedding(profile.embedding) for profile in candidates])
+        return CandidateMatrix(
+            profile_ids=tuple(profile.id for profile in candidates if profile.id is not None),
+            user_ids=tuple(profile.user_id for profile in candidates),
+            embeddings=matrix,
+        )
 
     @abstractmethod
     def list_by_user(self, user_id: int) -> list[FaceProfile]:

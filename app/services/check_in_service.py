@@ -42,27 +42,26 @@ class CheckInService:
             )
             raise NoFaceDetected(str(exc), record_id=record.id) from exc
 
-        candidates = self._profiles.list_candidates(
+        gallery = self._profiles.get_candidate_matrix(
             model_name=self._embedder.model_name,
             embedding_dim=query.size,
         )
-        if not candidates:
+        if gallery is None:
             self._raise_unmatched(None)
 
-        # Giữ thứ tự phép tính norm cũ để tránh đổi quyết định tại ngưỡng float32.
-        matrix = np.stack([normalize_embedding(profile.embedding) for profile in candidates])
-        scores = np.clip(matrix @ query, -1.0, 1.0)
+        scores = np.clip(gallery.embeddings @ query, -1.0, 1.0)
         best_index = int(np.argmax(scores))
         best_score = float(scores[best_index])
-        best_profile = candidates[best_index]
+        best_profile_id = gallery.profile_ids[best_index]
+        best_user_id = gallery.user_ids[best_index]
 
         if best_score < self._threshold:
             self._raise_unmatched(best_score)
 
         return self._save(
             status=CheckInStatus.SUCCESS,
-            user_id=best_profile.user_id,
-            profile_id=best_profile.id,
+            user_id=best_user_id,
+            profile_id=best_profile_id,
             score=best_score,
         )
 

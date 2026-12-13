@@ -280,6 +280,8 @@ def run(args):
         )
         machine_data = json.loads(machine.read_text())
         shutil.copyfile(source, db)
+        if app_sha != BASE:
+            target(args, db, "-m", "alembic", "upgrade", "head")
         if args.scenario in ("probe", "M1"):
             out = Path(tmp) / "probe.json"
             target(

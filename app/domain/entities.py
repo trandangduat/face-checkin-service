@@ -35,6 +35,13 @@ class FaceProfile:
     created_at: datetime
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class CandidateMatrix:
+    profile_ids: tuple[int, ...]
+    user_ids: tuple[int, ...]
+    embeddings: np.ndarray
+
+
 @dataclass(frozen=True, slots=True)
 class CheckInRecord:
     id: int | None

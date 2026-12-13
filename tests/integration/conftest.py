@@ -35,7 +35,7 @@ def migrated_database_url(request, tmp_path, monkeypatch) -> Iterator[str]:
     engine = create_engine(database_url)
     try:
         with engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
         yield database_url
     finally:
         engine.dispose()
