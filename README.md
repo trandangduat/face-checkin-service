@@ -182,22 +182,23 @@ Chi tiết bàn giao gồm mã nguồn, [migration](alembic/versions/), [seed](s
 Trong Phase 2, nhóm thực hiện ba thay đổi chính dựa trên các nút thắt đã đo ở Phase 1:
 
 1. **Giảm tải nhận diện khuôn mặt:** chỉ nạp hai module `detection` và `recognition` của `buffalo_s` thay vì cả năm module mặc định (bỏ qua landmark 68/106 điểm và dự đoán giới tính/tuổi không dùng đến).
-2. **Lọc hồ sơ ngay tại database:** lọc `model_name` và `embedding_dim` trong câu lệnh SQL trước khi giải mã vector để so khớp, thay vì tải toàn bộ bảng về Python.
+2. **Tối ưu truy vấn và so khớp hồ sơ khuôn mặt:** lọc hồ sơ tương thích ngay trong SQL, bổ sung composite index phủ và cache ma trận vector đã chuẩn hóa trong RAM (tự động nạp lại khi có thay đổi).
 3. **Chống ghi dở dữ liệu khi phát sinh lỗi:** chỉ commit transaction khi request thành công hoặc khi `NoFaceDetected`/`UnmatchedFace` đã tạo bản ghi audit hợp lệ; mọi lỗi khác đều rollback.
 
-Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`3b8f8df`) trên cùng cấu hình Kaggle CPU 4 vCPU, SQLite, Uvicorn một worker (trung vị qua 3 cặp đo luân phiên dùng chung dữ liệu mẫu):
+Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`5e5091b`) trên cùng cấu hình Kaggle CPU 4 vCPU, SQLite, Uvicorn một worker (trung vị qua 3 cặp đo luân phiên dùng chung dữ liệu mẫu):
 
-| Hạng mục kiểm tra | Trước cải tiến (`247db09`) | Sau cải tiến (`3b8f8df`) | Thay đổi |
+| Hạng mục kiểm tra | Trước cải tiến (`247db09`) | Sau cải tiến (`5e5091b`) | Thay đổi |
 |---|---:|---:|---|
-| Điểm danh (`POST /api/v1/checkins`, 4 luồng), độ trễ `p95` | 706,78 ms | 249,03 ms | Giảm 64,76% |
-| Điểm danh (`POST /api/v1/checkins`, 4 luồng), tốc độ xử lý | 7,41 req/s | 22,55 req/s | Tăng 204,20% |
-| Điểm danh (`POST /api/v1/checkins`, 4 luồng), RAM đỉnh | 1.011.400 KiB | 524.012 KiB | Giảm 48,19% |
-| So khớp 1.000 hồ sơ (nửa khác model), độ trễ `p95` | 78,55 ms | 20,85 ms | Giảm 73,45% |
-| So khớp 1.000 hồ sơ (cùng model), độ trễ `p95` | 86,61 ms | 85,85 ms | Giảm 0,87% (không đổi) |
-| Tra cứu lịch sử (`GET /api/v1/checkins`, 4 luồng), độ trễ `p95` | 48,70 ms | 48,68 ms | Giảm 0,05% (không đổi) |
+| Điểm danh (`POST /api/v1/checkins`, 4 luồng), độ trễ `p95` | 599,09 ms | 224,98 ms | Giảm 62,45% |
+| Điểm danh (`POST /api/v1/checkins`, 4 luồng), Throughput | 8,59 req/s | 25,40 req/s | Tăng 195,82% |
+| Điểm danh (`POST /api/v1/checkins`, 4 luồng), RAM Peak | 907.440 KiB | 529.416 KiB | Giảm 41,66% |
+| Đọc & so khớp 1.000 hồ sơ (nửa khác mô hình AI), độ trễ `p95` | 87,29 ms | 1,00 ms | Giảm 98,85% |
+| Đọc & so khớp 1.000 hồ sơ (cùng mô hình AI), độ trễ `p95` | 95,29 ms | 1,26 ms | Giảm 98,68% |
+| Điểm danh toàn luồng 1.000 hồ sơ cùng mô hình AI (4 luồng), `p95` | 881,07 ms | 239,29 ms | Giảm 72,84% |
+| Tra cứu lịch sử (`GET /api/v1/checkins`, 4 luồng), độ trễ `p95` | 49,38 ms | 48,70 ms | Giảm 1,39% (không đổi) |
 | Kiểm tra rollback khi có lỗi (50 lượt) | 10/10 lỗi ghi dở | 0/50 lỗi ghi dở | Sạch dữ liệu dở |
 
-Thời gian nạp model lần đầu khi khởi động server tăng nhẹ `2,76%` (`962,34 → 988,85 ms`), nhưng chỉ diễn ra một lần lúc bật ứng dụng nên không ảnh hưởng đến các request điểm danh. Chi tiết điều kiện đo, số liệu đầy đủ và cách chạy lại nằm tại [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu đo thô](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) và [notebook lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb).
+Thời gian nạp mô hình AI lần đầu khi khởi động server tăng nhẹ `1,71%` (`1.008,28 → 1.025,53 ms`), nhưng chỉ diễn ra một lần lúc bật ứng dụng nên không ảnh hưởng đến các request điểm danh. Chi tiết điều kiện đo, số liệu đầy đủ và cách chạy lại nằm tại [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu đo thô](docs/benchmark/phase2/kaggle-final-5e5091b/) và [notebook lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb).
 
 ## Đối chiếu yêu cầu đề bài
 
@@ -212,7 +213,7 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | Đăng nhập; GET/POST cần xác thực qua middleware | Mục 4, [quyết định Auth](docs/architecture.md#auth); test middleware/RBAC |
 | Đóng gói Docker | Mục 7, [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [hướng dẫn vận hành](docs/running.md) |
 | Kiểm thử tải trên Kaggle CPU | Mục 5, [baseline](docs/phase-1-benchmark.md), [notebook Kaggle](https://www.kaggle.com/code/tphu25/face-checkin-benchmark) |
-| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu Kaggle](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) |
+| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu Kaggle](docs/benchmark/phase2/kaggle-final-5e5091b/) |
 
 ## Phụ lục: Danh mục tài liệu
 
@@ -229,6 +230,6 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | [Số liệu gốc](docs/benchmark/) | CSV và metadata của lượt đo baseline | Kiểm tra lại số liệu trong báo cáo |
 | [Phân tích cải tiến Phase 2](docs/phase-2-improvements.md) | Vấn đề V01–V09, hướng thử nghiệm, tiêu chí và quy trình đánh giá | Chọn và triển khai cải tiến Phase 2 |
 | [Báo cáo Phase 2](docs/phase2-benchmark.md) | Lý do chọn 3 cải tiến, cách xử lý và kết quả đo trước/sau trên Kaggle CPU | Đối chiếu kết quả trước/sau cải tiến |
-| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-23020023-3b8f8df/) | CSV, JSON, log từng lượt đo, [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) và [bản lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb) | Kiểm tra lại số liệu gốc Phase 2 |
+| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-final-5e5091b/) | CSV, JSON, log từng lượt đo, [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) và [bản lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb) | Kiểm tra lại số liệu gốc Phase 2 |
 
 
