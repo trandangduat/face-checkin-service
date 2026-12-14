@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.entities import CheckInRecord
 from app.domain.ports import CheckInRepository
-from app.models import CheckInRecordORM
+from app.models import CheckInRecordORM, UserORM
 from app.repositories.mappers import check_in_to_domain
 
 
@@ -29,6 +29,11 @@ class SQLAlchemyCheckInRepository(CheckInRepository):
     def get(self, record_id: int) -> CheckInRecord | None:
         row = self._session.get(CheckInRecordORM, record_id)
         return check_in_to_domain(row) if row is not None else None
+
+    def get_user_full_name(self, user_id: int) -> str | None:
+        """Fetch only the user's display name to avoid constructing `UserService`."""
+        statement = select(UserORM.full_name).where(UserORM.id == user_id)
+        return self._session.scalar(statement)
 
     def list(
         self,

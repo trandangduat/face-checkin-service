@@ -70,3 +70,18 @@ class UnmatchedFace(DomainError):
 
 class CheckInNotFound(DomainError):
     """Raised when a check-in record identifier does not exist."""
+
+
+class InferenceOverloaded(DomainError):
+    """Raised when the inference bulkhead rejects a request due to capacity saturation."""
+
+    def __init__(
+        self,
+        message: str = "Face inference is currently overloaded; please retry",
+        *,
+        retry_after: int = 1,
+    ) -> None:
+        if retry_after < 0:
+            raise ValueError("retry_after must be non-negative")
+        super().__init__(message)
+        self.retry_after = retry_after

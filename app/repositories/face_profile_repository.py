@@ -41,6 +41,7 @@ def invalidate_candidate_matrix_cache(
 class SQLAlchemyFaceProfileRepository(FaceProfileRepository):
     def __init__(self, session: Session) -> None:
         self._session = session
+        self.last_cache_hit: bool | None = None
 
     def add(self, profile: FaceProfile) -> FaceProfile:
         embedding = np.asarray(profile.embedding, dtype="<f4")
@@ -98,6 +99,7 @@ class SQLAlchemyFaceProfileRepository(FaceProfileRepository):
         ).one()
         bind = self._session.get_bind()
         if count == 0:
+            self.last_cache_hit = False
             invalidate_candidate_matrix_cache(
                 bind, model_name=model_name, embedding_dim=embedding_dim
             )
@@ -112,7 +114,10 @@ class SQLAlchemyFaceProfileRepository(FaceProfileRepository):
             if engine_cache is not None:
                 cached = engine_cache.get(cache_key)
                 if cached is not None and cached[0] == fingerprint:
+                    self.last_cache_hit = True
                     return cached[1]
+
+        self.last_cache_hit = False
 
         statement = (
             select(FaceProfileORM.id, FaceProfileORM.user_id, FaceProfileORM.embedding)

@@ -20,6 +20,7 @@ from app.domain import (
 )
 from app.domain.embeddings import normalize_embedding
 from app.services import CheckInService
+from app.services.check_in_read_service import CheckInReadService
 
 
 class CheckInStore(CheckInRepository):
@@ -342,3 +343,97 @@ def test_check_in_history_is_scoped_to_owner_and_admin() -> None:
 
     service.delete_check_in_for(admin, record.id)
     assert service.list_check_ins_for(admin) == []
+
+
+def test_check_in_read_service_handles_history_without_face_embedder() -> None:
+    store = CheckInStore()
+    checkin_time = datetime(2026, 9, 21, 9, tzinfo=UTC)
+    saved = store.add(
+        CheckInRecord(
+            id=None,
+            user_id=20,
+            matched_face_profile_id=1,
+            checkin_time=checkin_time,
+            similarity_score=0.92,
+            threshold=0.4,
+            status=CheckInStatus.SUCCESS,
+        )
+    )
+    reader = CheckInReadService(store)
+    owner = User(20, "owner@example.com", "hashed", Role.USER, "Owner", checkin_time)
+    other = User(30, "other@example.com", "hashed", Role.USER, "Other", checkin_time)
+    admin = User(40, "admin@example.com", "hashed", Role.ADMIN, "Admin", checkin_time)
+
+    assert reader.get_check_in(saved.id) == saved
+    assert reader.get_check_in_for(owner, saved.id) == saved
+    assert reader.get_check_in_for(admin, saved.id) == saved
+    assert reader.list_check_ins(user_id=20) == [saved]
+    assert reader.list_check_ins_for(owner, user_id=other.id) == [saved]
+    assert reader.list_check_ins_for(other, user_id=owner.id) == []
+    assert reader.list_check_ins_for(admin) == [saved]
+
+    with pytest.raises(PermissionDenied):
+        reader.get_check_in_for(other, saved.id)
+    with pytest.raises(CheckInNotFound):
+        reader.get_check_in(999)
+    with pytest.raises(PermissionDenied):
+        reader.delete_check_in_for(owner, saved.id)
+
+    reader.delete_check_in_for(admin, saved.id)
+    assert reader.list_check_ins() == []
+
+
+def test_match_and_record_supports_two_phase_check_in_without_embedder() -> None:
+    records = CheckInStore()
+    profiles = ProfileStore([_profile(1, 10, [0.0, 1.0]), _profile(2, 20, [1.0, 0.0])])
+    service = CheckInService(
+        records,
+        profiles,
+        threshold=0.5,
+        clock=lambda: datetime(2026, 9, 21, 9, tzinfo=UTC),
+        resolve_full_name=lambda user_id: {20: "Matched User"}.get(user_id),
+    )
+
+    result = service.match_and_record(
+        np.array([2.0, 0.0], dtype=np.float32),
+        model_name="buffalo_s",
+    )
+
+    assert result.status is CheckInStatus.SUCCESS
+    assert result.user_id == 20
+    assert result.matched_face_profile_id == 2
+    assert result.similarity_score == pytest.approx(1.0)
+    assert service.resolve_full_name(result.user_id) == "Matched User"
+    assert service.resolve_full_name(None) is None
+
+
+def test_match_and_record_preserves_no_face_and_unmatched_audit_records() -> None:
+    records = CheckInStore()
+    profiles = ProfileStore([_profile(1, 10, [0.0, 1.0])])
+    service = CheckInService(
+        records,
+        profiles,
+        threshold=0.5,
+        clock=lambda: datetime(2026, 9, 21, 9, tzinfo=UTC),
+    )
+
+    with pytest.raises(NoFaceDetected) as no_face:
+        service.match_and_record(
+            None,
+            model_name="buffalo_s",
+            no_face_message="No face was detected in the image",
+        )
+    no_face_record = records.items[no_face.value.record_id]
+    assert no_face_record.status is CheckInStatus.NO_FACE
+    assert no_face_record.similarity_score is None
+    assert str(no_face.value) == "No face was detected in the image"
+
+    with pytest.raises(UnmatchedFace) as unmatched:
+        service.match_and_record(
+            np.array([1.0, 0.0], dtype=np.float32),
+            model_name="buffalo_s",
+        )
+    unmatched_record = records.items[unmatched.value.record_id]
+    assert unmatched_record.status is CheckInStatus.UNMATCHED
+    assert unmatched_record.similarity_score == pytest.approx(0.0)
+    assert service.resolve_full_name(10) is None
