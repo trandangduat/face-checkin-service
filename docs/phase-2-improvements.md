@@ -1,6 +1,6 @@
 # Đánh giá và hướng cải tiến Pha 2
 
-> **Trạng thái Pha 2:** Nhóm Pha 2 đã triển khai **V01, V02, V03** và đo đối chứng trên Kaggle CPU — xem kết quả thực tế tại [báo cáo Pha 2](phase2-benchmark.md) và [README mục 8](../README.md#8-kết-quả-cải-tiến-phase-2). Phần nội dung dưới đây giữ nguyên nguyên văn tài liệu bàn giao từ Pha 1.
+> **Trạng thái Pha 2:** Nhóm Pha 2 đã triển khai **V01–V06** (`V01`, `V02`, `V03` đã đo đối chứng A/B trên Kaggle CPU SQLite; `V01b` bulkhead, `V04` device key & rate limit, `V05` tách đọc/ghi & phiên DB, `V06` health probes, `X-Request-Id`, JSON stage logs & diễn tập ngắt DB đã hoàn thiện kèm bộ kiểm thử tự động và bộ benchmark PostgreSQL 16). Các hạng mục **V07, V08, V09** giữ nguyên cho phạm vi mở rộng sau. Xem chi tiết tại [báo cáo Pha 2](phase2-benchmark.md) và [README mục 8](../README.md#8-kết-quả-cải-tiến-phase-2). Phần nội dung dưới đây giữ nguyên nguyên văn tài liệu bàn giao từ Pha 1.
 
 Theo [đề bài](sa-requirements-2026.md), cải tiến cần xuất phát từ đánh giá hệ thống, có lý do và đo trước/sau trên
 một cấu hình phần cứng cố định. Các hướng dưới đây là đề xuất, chưa phải kết quả đã triển khai.

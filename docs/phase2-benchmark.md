@@ -1,11 +1,12 @@
 # Đánh giá và kết quả cải tiến Pha 2
 
-Notebook: [Face Check-in Phase 2 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) (bản lưu trong repo: [face-checkin-phase2-benchmark.ipynb](benchmark/phase2/face-checkin-phase2-benchmark.ipynb)).
-Số liệu gốc: [kaggle-final-dce5f37](benchmark/phase2/kaggle-final-dce5f37/) (và đợt đo tách nhánh trước đó tại [kaggle-23020023-3b8f8df](benchmark/phase2/kaggle-23020023-3b8f8df/)).
+Notebook SQLite A/B (Đợt 1): [Face Check-in Phase 2 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) (bản lưu trong repo: [face-checkin-phase2-benchmark.ipynb](benchmark/phase2/face-checkin-phase2-benchmark.ipynb)).
+Số liệu gốc Đợt 1: [kaggle-final-dce5f37](benchmark/phase2/kaggle-final-dce5f37/) (và đợt đo tách nhánh trước đó tại [kaggle-23020023-3b8f8df](benchmark/phase2/kaggle-23020023-3b8f8df/)).
+Notebook PostgreSQL 16 (Đợt 2): [face-checkin-phase2-pg-benchmark.ipynb](benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) chạy qua [scripts/phase2_pg_bench.py](../scripts/phase2_pg_bench.py).
 
-Sau khi tiếp nhận mã nguồn từ Pha 1, nhóm tiến hành đo lại trên cùng cấu hình Kaggle CPU 4 vCPU để xác định nút thắt thực tế, triển khai 3 cải tiến trọng tâm (`V01` Hiệu năng, `V02` Khả năng mở rộng, `V03` Toàn vẹn dữ liệu theo [đề xuất Pha 2](phase-2-improvements.md)) và chạy đối chứng trước/sau trên cùng dữ liệu mẫu.
+Sau khi tiếp nhận mã nguồn từ Pha 1, nhóm tiến hành đo lại trên cùng cấu hình Kaggle CPU 4 vCPU để xác định nút thắt thực tế, triển khai **Đợt 1** gồm 3 cải tiến trọng tâm (`V01` Hiệu năng, `V02` Khả năng mở rộng, `V03` Toàn vẹn dữ liệu theo [đề xuất Pha 2](phase-2-improvements.md)) và chạy đối chứng trước/sau trên cùng dữ liệu mẫu. Tiếp đó, nhóm hoàn thiện **Đợt 2** gồm bảo vệ quá tải suy luận (`V01b`), xác thực thiết bị & giới hạn tần suất (`V04`), tách luồng đọc/ghi & giải phóng phiên DB khỏi suy luận AI (`V05`), cùng quan sát vận hành & diễn tập ngắt DB (`V06`), kèm bộ benchmark PostgreSQL 16 trên Kaggle.
 
-| Hạng mục kiểm tra | Trước cải tiến | Sau cải tiến | Kết quả |
+| Hạng mục kiểm tra (Đợt 1 · Kaggle CPU SQLite) | Trước cải tiến | Sau cải tiến | Kết quả |
 |---|---:|---:|---|
 | Điểm danh (`POST /api/v1/checkins`, 4 luồng), độ trễ `p95` | 570,36 ms | 221,76 ms | Giảm 61,12% |
 | Điểm danh (`POST /api/v1/checkins`, 4 luồng), Throughput | 9,11 req/s | 26,42 req/s | Tăng 190,12% |
@@ -44,6 +45,8 @@ runtime = FaceAnalysis(
     providers=list(providers),
 )
 ```
+
+Để kiểm chứng độ tương đương vector đặc trưng giữa cấu hình 2 module và cấu hình 5 module mặc định, nhóm bổ sung bài test tại [tests/unit/test_v01_embedding_parity.py](../tests/unit/test_v01_embedding_parity.py) (gồm bài kiểm tra mock chạy trong CI và bài kiểm tra đánh dấu `real_model` đối chiếu cosine similarity ≥ `0,99999` khi chạy cùng bộ mô hình `buffalo_s`).
 
 ### Kết quả đo sau cải tiến
 
@@ -119,7 +122,7 @@ Khi kiểm chứng bằng bộ kiểm thử giả lập lỗi gồm 50 lượt �
 
 ### Giới hạn và cách xử lý
 
-Nhóm thu hẹp quy tắc xác nhận lưu giao dịch trong [app/api/deps.py](../app/api/deps.py#L44-L78): hệ thống chỉ lưu giao dịch khi yêu cầu thành công, hoặc khi lỗi đúng là trường hợp không có khuôn mặt / không khớp hồ sơ đã tạo sẵn mã bản ghi lịch sử hợp lệ. Mọi lỗi nghiệp vụ khác và lỗi hệ thống đều phải hủy toàn bộ thay đổi chưa hoàn tất (rollback). Quy tắc mới được kiểm chứng tự động bằng bộ test tại [tests/api/test_phase2_audit.py](../tests/api/test_phase2_audit.py).
+Nhóm thu hẹp quy tắc xác nhận lưu giao dịch trong [app/api/deps.py](../app/api/deps.py): hệ thống chỉ lưu giao dịch khi yêu cầu thành công, hoặc khi lỗi đúng là trường hợp không có khuôn mặt / không khớp hồ sơ đã tạo sẵn mã bản ghi lịch sử hợp lệ. Mọi lỗi nghiệp vụ khác và lỗi hệ thống đều phải hủy toàn bộ thay đổi chưa hoàn tất (rollback). Quy tắc mới được kiểm chứng tự động bằng bộ test tại [tests/api/test_phase2_audit.py](../tests/api/test_phase2_audit.py) và tiếp tục được bảo toàn khi tách phiên DB ở `V05`.
 
 ### Kết quả kiểm chứng sau cải tiến
 
@@ -139,15 +142,89 @@ Lý do chỉ riêng kịch bản cuối cùng để sót dữ liệu dở trên 
 
 Toàn bộ 50/50 lượt trên bản sau cải tiến đều đạt chuẩn toàn vẹn dữ liệu và giữ đủ 20 bản ghi lịch sử thất bại bắt buộc ([log kiểm chứng bản sau cải tiến](benchmark/phase2/kaggle-final-dce5f37/r1-phase2.log)).
 
-## 4. Giới hạn phép đo và phụ lục kỹ thuật
+## 4. Cải tiến mở rộng Đợt 2: Bảo vệ tải, Bảo mật, Tách tài nguyên & Vận hành (`V01b`, `V04`, `V05`, `V06`)
 
-### Giới hạn phép đo
+Sau khi giải quyết 3 nút thắt cốt lõi ở Đợt 1, nhóm bổ sung 4 cải tiến theo đúng danh mục đề xuất Pha 2 để hệ thống sẵn sàng cho tải hỗn hợp, triển khai kiosk thực tế và vận hành có giám sát. Toàn bộ cờ tính năng mới (`INFERENCE_BULKHEAD_ENABLED`, `REQUIRE_DEVICE_KEY`, `RATE_LIMIT_ENABLED`) đều mặc định `false` để tương thích ngược hoàn toàn với bài kiểm thử và hành vi Pha 1.
 
-Các lượt đo trên Kaggle chạy trực tiếp bằng Uvicorn một worker với SQLite file trên máy ảo đơn lẻ, chưa chạy lại qua Docker Compose và PostgreSQL. Bộ 1.000 hồ sơ được sinh vector ngẫu nhiên theo seed `23020023` chỉ dùng để đo chi phí đọc và nhân ma trận, chưa đánh giá độ chính xác nhận diện trên ảnh người thật. Ngoài ra, tiến trình bắn tải chạy chung máy ảo với server qua `127.0.0.1`, nên ở mức 8 luồng cả hai phía cùng chia sẻ 4 vCPU.
+### 4.1. Giới hạn suy luận đồng thời — Inference Bulkhead (Hiệu năng · V01b)
+
+- **Hiện trạng:** Ở mức 8 luồng trên máy 4 vCPU, mọi request điểm danh đều đổ thẳng vào ONNX Runtime gây tranh chấp CPU, đẩy `p99` lên cao và kéo chậm các API đọc lịch sử chạy cùng tiến trình.
+- **Cách xử lý:** Bọc `FaceEmbedder` bằng `BoundedFaceEmbedder` tại [app/ml/bulkhead.py](../app/ml/bulkhead.py) dùng `threading.BoundedSemaphore` (`INFERENCE_MAX_CONCURRENT`, mặc định `2`) kèm thời gian chờ tối đa (`INFERENCE_WAIT_MS`, mặc định `1000` ms). Khi vượt ngưỡng, hệ thống từ chối sớm bằng lỗi `InferenceOverloaded` → HTTP `503` kèm header `Retry-After` và ghi dấu `bulkhead_rejected: true` vào log truy cập.
+- **Cách kiểm chứng:** Unit test tại [tests/unit/test_bulkhead.py](../tests/unit/test_bulkhead.py) và API test tại [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py). Khi đo tải hỗn hợp trong [scripts/phase2_pg_bench.py](../scripts/phase2_pg_bench.py), chỉ số `p95`/`p99` của `POST /api/v1/checkins` được tính **riêng cho các request HTTP `201`** (tách biệt hoàn toàn khỏi `503` trả nhanh) cùng với goodput `201` và tỷ lệ từ chối `503`.
+
+### 4.2. Xác thực thiết bị Kiosk & giới hạn tần suất (Bảo mật · V04)
+
+- **Hiện trạng:** `POST /api/v1/checkins` trước đây mở công khai không có định danh thiết bị hay giới hạn tốc độ gọi, dễ bị lạm dụng tài nguyên CPU.
+- **Cách xử lý:**
+  - Bổ sung bảng `devices` qua migration [0004_add_devices_table.py](../alembic/versions/0004_add_devices_table.py) và bộ endpoint admin `/api/v1/devices` ([app/api/v1/devices.py](../app/api/v1/devices.py)): tạo thiết bị (trả khóa gốc `api_key` một lần duy nhất, chỉ lưu băm SHA-256 trong DB và đối chiếu bằng `hmac.compare_digest`), liệt kê thiết bị và thu hồi tức thời (`POST /api/v1/devices/{device_id}/revoke`).
+  - Khi bật `REQUIRE_DEVICE_KEY=true`, `POST /api/v1/checkins` yêu cầu header `X-Device-Key` hợp lệ; thiếu khóa, sai khóa hoặc thiết bị đã thu hồi trả `401 DeviceUnauthorized`.
+  - Khi bật `RATE_LIMIT_ENABLED=true`, bộ giới hạn `TokenBucketRateLimiter` trong RAM ([app/api/rate_limit.py](../app/api/rate_limit.py), LRU giới hạn `10.000` khóa để chống tràn bộ nhớ) kiểm tra theo `device:{id}` hoặc `ip:{host}` **trước khi giải mã ảnh và chạy AI**, trả `429 RateLimitExceeded` kèm `Retry-After`.
+- **Cách kiểm chứng:** Unit & integration test tại [tests/unit/test_device_service.py](../tests/unit/test_device_service.py), [tests/unit/test_rate_limiter.py](../tests/unit/test_rate_limiter.py), [tests/integration/test_device_repository.py](../tests/integration/test_device_repository.py) và [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py).
+
+### 4.3. Tách luồng đọc/ghi và giải phóng DB session khi chạy AI (Sẵn sàng & tài nguyên · V05)
+
+- **Hiện trạng:** Ở bản gốc, `GET`/`DELETE /api/v1/checkins` dùng chung `CheckInServiceDependency` kéo theo `FaceEmbedder`, có thể vô tình kích hoạt nạp mô hình AI khi chỉ tra cứu lịch sử. Đồng thời, `POST /api/v1/checkins` giữ một kết nối DB xuyên suốt lúc chạy suy luận CPU, làm nghẽn connection pool khi pool nhỏ.
+- **Cách xử lý:**
+  - Tạo [app/services/check_in_read_service.py](../app/services/check_in_read_service.py) không phụ thuộc `FaceEmbedder` cho toàn bộ thao tác `GET`/`DELETE /api/v1/checkins`.
+  - Tách luồng `POST /api/v1/checkins` ([app/api/v1/check_ins.py](../app/api/v1/check_ins.py)) thành 2 pha: suy luận ảnh (`embed_image`) chạy **khi không giữ DB session**, sau đó mới mở phiên ngắn (`open_check_in_session`) để so khớp, ghi lịch sử và đọc `full_name` trong cùng giao dịch (`match_and_record` + `get_user_full_name`), vẫn bảo toàn quy tắc commit/rollback của `V03`.
+  - Mở tham số connection pool SQLAlchemy cho PostgreSQL (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`) tại [app/api/deps.py](../app/api/deps.py).
+- **Cách kiểm chứng:** [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py) kiểm chứng `GET`/`DELETE` không bao giờ gọi `get_embedder()`, và trong suốt thời điểm `embed()` thực thi không có DB session nào mở.
+
+### 4.4. Quan sát vận hành, probe sức khỏe & diễn tập ngắt DB (Vận hành · V06)
+
+- **Hiện trạng:** Trước đây chỉ có `GET /health` trả `{"status": "ok"}`, không phân biệt liveness/readiness, không có `X-Request-Id` và không tách thời gian từng công đoạn trong log.
+- **Cách xử lý:**
+  - [app/api/observability.py](../app/api/observability.py): `ObservabilityMiddleware` thuần ASGI, sinh hoặc giữ `X-Request-Id` đã làm sạch (tối đa 128 ký tự ASCII in được), gắn vào mọi response header và ghi đúng 1 dòng JSON cấu trúc tới logger `app.access` gồm `request_id`, `method`, `path`, `status`, `total_ms` và các chỉ số công đoạn (`embed_ms`, `match_ms`, `db_ms`, `cache_hit`, `device_id`, `bulkhead_rejected`). Tuyệt đối không ghi request body, `Authorization`, `X-Device-Key`, ảnh hay vector embedding.
+  - [app/api/health.py](../app/api/health.py): giữ `GET /health` (`200 {"status": "ok"}`) tương thích ngược; thêm `GET /health/live` (luôn `200 {"status": "alive"}`, không chạm DB/ML để tránh restart loop) và `GET /health/ready` (chạy `SELECT 1` trong thread riêng với timeout `READY_CHECK_TIMEOUT_SECONDS`, trả `200 ready` hoặc `503 not_ready` kèm `checks.database` và `checks.embedder_loaded`, không bao giờ rò rỉ chuỗi kết nối hay stack trace).
+  - [scripts/drill_db_outage.py](../scripts/drill_db_outage.py): kịch bản CLI tự động đo thời gian phát hiện sự cố (`detection_seconds`), thời gian hồi phục (`recovery_seconds`) khi dừng/khởi động lại container `postgres`, kiểm tra `/health/live` giữ `200` và số lần restart của container `app` không tăng; xuất `timeline.csv` và `summary.json`, hỗ trợ `--dry-run`.
+- **Cách kiểm chứng:** [tests/api/test_observability.py](../tests/api/test_observability.py) kiểm thử toàn bộ middleware, chống rò rỉ bí mật/DSN, timeout probe, chuyển trạng thái của `drill_db_outage.py` và chế độ `--dry-run`.
+
+## 5. Bộ đo PostgreSQL 16 trên Kaggle, `EXPLAIN (ANALYZE, BUFFERS)` và diễn tập ngắt DB
+
+Để khép khoảng trống so sánh giữa baseline Pha 1 (PostgreSQL) và Đợt 1 Pha 2 (SQLite), đồng thời đo định lượng toàn bộ các cải tiến Đợt 2 trên cùng phần cứng Kaggle CPU 4 vCPU với PostgreSQL 16 thật, nhóm đã xây dựng trọn bộ công cụ tự động tại [scripts/phase2_pg_bench.py](../scripts/phase2_pg_bench.py) và notebook [face-checkin-phase2-pg-benchmark.ipynb](benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb).
+
+### Bằng chứng kiểm thử tự động hiện đã xác minh
+
+| Cổng kiểm tra / Bộ test | Lệnh chạy | Kết quả xác minh thực tế |
+|---|---|---|
+| Chất lượng & định dạng mã nguồn | `uv run ruff check .` & `uv run ruff format --check .` | Đạt (0 lỗi lint, toàn bộ file đúng định dạng) |
+| Ranh giới kiến trúc Clean Architecture | `uv run lint-imports` | Đạt (`3/3` hợp đồng KEPT) |
+| Bộ kiểm thử Unit, API & SQLite Integration | `uv run pytest -q -m "not real_model"` | Đạt toàn bộ nhóm offline (`tests/unit/`, `tests/api/`, `tests/integration/` SQLite; tách riêng nhóm cần PostgreSQL và `real_model`) |
+| Kiểm thử offline bộ benchmark PG16 & diễn tập DB | `tests/unit/test_phase2_pg_bench.py` & `tests/api/test_observability.py` | Đạt toàn bộ test parser/EXPLAIN/HTTP-201-only/observability/health/drill; `drill_db_outage.py --dry-run` pass |
+
+### Trạng thái các lượt đo thực nghiệm trên PostgreSQL 16 & Docker Compose
+
+Các kịch bản dưới đây cần chạy trên Kaggle CPU (PostgreSQL 16 cục bộ) hoặc Docker Compose thực tế; bảng dưới giữ nguyên trạng thái trung thực, không điền số ước lượng:
+
+| Kịch bản thực nghiệm | Công cụ thực thi | Trạng thái số liệu |
+|---|---|---|
+| A/B Core trên PostgreSQL 16 (`247db09` vs HEAD, 3 cặp luân phiên, `single`/`history`/`pure`/`mixed`) | `scripts/phase2_pg_bench.py ab-core` + notebook Kaggle PG16 | *Chưa chạy lượt đo chính thức (xem hướng dẫn chạy lại bên dưới)* |
+| Kiểm chứng `EXPLAIN (ANALYZE, BUFFERS)` truy vấn dấu vân tay 1.000 hồ sơ (`0002` vs `0003`+) | `scripts/phase2_pg_bench.py explain` (`VACUUM ANALYZE`) | *Chưa chạy lượt đo chính thức (xem hướng dẫn chạy lại bên dưới)* |
+| Tải hỗn hợp + Bulkhead `V01b` (8 `POST` + 4 `GET`, tách `POST 201-only p95/p99` vs `503`) | `scripts/phase2_pg_bench.py bulkhead` | *Chưa chạy lượt đo chính thức (xem hướng dẫn chạy lại bên dưới)* |
+| Pool nhỏ `V05` (`DB_POOL_SIZE=2, DB_MAX_OVERFLOW=0`, 6 `POST` + 4 `GET`) | `scripts/phase2_pg_bench.py small-pool` | *Chưa chạy lượt đo chính thức (xem hướng dẫn chạy lại bên dưới)* |
+| Bảo mật & Rate Limit `V04` (thiết bị hợp lệ / bị thu hồi / sai khóa / spam đồng thời) | `scripts/phase2_pg_bench.py security` | *Chưa chạy lượt đo chính thức (xem hướng dẫn chạy lại bên dưới)* |
+| Diễn tập ngắt & khôi phục PostgreSQL trên Docker Compose (`V06`) | `scripts/drill_db_outage.py` | *Chưa chạy lượt đo chính thức trên Docker thật (đã pass `--dry-run` & unit test)* |
+
+## 6. Lựa chọn kiến trúc gọn nhẹ và đánh đổi (Tradeoffs)
+
+Trong toàn bộ Pha 2, nhóm chủ động giữ topo triển khai **1 ứng dụng FastAPI + 1 PostgreSQL + cache dấu vân tay trong RAM**, không đưa thêm Redis, Read Replica hay cơ sở dữ liệu vector (`pgvector`/`FAISS`):
+
+- **Vì sao chưa cần thêm Redis / Read Replica / Vector DB:** Số đo thực tế cho thấy với 1.000 hồ sơ, lọc SQL + composite index + cache ma trận trong RAM đã kéo bước đọc & so khớp xuống `1,01–1,32 ms` (`p95`), trong khi nút thắt thực sự nằm ở suy luận CPU (`45,34 ms`). Bổ sung thêm dịch vụ hạ tầng lúc này sẽ làm tăng độ phức tạp vận hành, chi phí bộ nhớ và bề mặt lỗi mà không mang lại lợi ích tương xứng ở quy mô đồ án.
+- **Giới hạn hiện tại cần nhìn thẳng:**
+  - **Giới hạn đơn tiến trình (single-instance):** Cả cache ma trận vector (`V02`), semaphore bulkhead (`V01b`) và `TokenBucketRateLimiter` (`V04`) đều lưu trong bộ nhớ tiến trình. Khi chạy từ 2 worker/replica trở lên, mỗi instance giữ hạn mức rate-limit riêng và cache chỉ đồng bộ lại ở lần truy vấn dấu vân tay kế tiếp.
+  - **Điểm lỗi đơn tại PostgreSQL (single-DB SPOF):** Việc tách `/health/live` và `/health/ready` giúp ngăn container `app` rơi vào vòng lặp restart khi DB gián đoạn và tự hồi phục khi DB lên lại, nhưng trong lúc PostgreSQL ngừng hoạt động thì hệ thống không thể ghi điểm danh hay đọc dữ liệu mới.
+  - **Phạm vi để lại cho giai đoạn sau:** `V07` (Idempotency key chống gửi lặp từ kiosk), `V08` (phân trang ổn định & chuẩn hóa timezone/contract), và `V09` (đánh giá FAR/FRR và hiệu chỉnh ngưỡng `0.40` trên tập ảnh người thật).
+- **Lộ trình khi lên production:** Chuyển bộ đếm rate-limit và thông báo hủy cache sang Redis khi scale ngang nhiều replica; cấu hình PostgreSQL primary + streaming standby có failover tự động; và tách worker suy luận riêng nếu lưu lượng kiosk vượt trần CPU của node API.
+
+## 7. Giới hạn phép đo và phụ lục kỹ thuật
+
+### Giới hạn phép đo Đợt 1
+
+Các lượt đo Đợt 1 trên Kaggle chạy trực tiếp bằng Uvicorn một worker với SQLite file trên máy ảo đơn lẻ, chưa chạy qua Docker Compose và PostgreSQL (bộ đo PostgreSQL 16 Đợt 2 ở mục 5 được xây dựng để bổ sung trực tiếp khoảng trống này). Bộ 1.000 hồ sơ được sinh vector ngẫu nhiên theo seed `23020023` chỉ dùng để đo chi phí đọc và nhân ma trận, chưa đánh giá độ chính xác nhận diện trên ảnh người thật. Ngoài ra, tiến trình bắn tải chạy chung máy ảo với server qua `127.0.0.1`, nên ở mức 8 luồng cả hai phía cùng chia sẻ 4 vCPU.
 
 Trong các bảng số liệu, phần trăm giảm độ trễ tính theo `100 × (Trước − Sau) / Trước`, phần trăm tăng Throughput tính theo `100 × (Sau − Trước) / Trước`, và phân vị `p95`, `p99` tính theo phương pháp nearest-rank.
 
-### Điều kiện đo và mã phiên bản
+### Điều kiện đo và mã phiên bản (Đợt 1)
 
 | Hạng mục | Giá trị |
 |---|---|
@@ -157,14 +234,22 @@ Trong các bảng số liệu, phần trăm giảm độ trễ tính theo `100 �
 | Cấu hình server | Uvicorn 1 worker trên `127.0.0.1`; `OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1` |
 | Quy trình đo | Mỗi cấu hình đo chạy warm-up 5 request (không tính vào số liệu), nghỉ 2 giây trước khi đo, timeout 60 giây; lặp 3 cặp luân phiên (Trước–Sau, Sau–Trước, Trước–Sau) trên bản sao SQLite riêng |
 | Theo dõi bộ nhớ | RAM Peak các lượt HTTP lấy theo `VmRSS` cao nhất mỗi 50 ms; các lượt đo tách riêng lấy theo `VmHWM` |
-| Mã commit đối chứng | Bản gốc: `247db09d98f4cedcc9ad22fdbd112ba328324aa9` · Bản Pha 2: `dce5f37bf98c7bc317dac43ce11786c98de9cca1` |
+| Mã commit đối chứng | Bản gốc: `247db09d98f4cedcc9ad22fdbd112ba328324aa9` · Bản Pha 2 Đợt 1: `dce5f37bf98c7bc317dac43ce11786c98de9cca1` |
 | Số liệu CSV gốc | [Bảng tổng hợp Trước vs Sau](benchmark/phase2/kaggle-final-dce5f37/ab-comparison.csv) · [Metadata phần cứng](benchmark/phase2/kaggle-final-dce5f37/sample-metadata.json) · [Kết quả kiểm thử lỗi bản gốc](benchmark/phase2/kaggle-final-dce5f37/r1-base.csv) · [Kết quả kiểm thử lỗi Pha 2](benchmark/phase2/kaggle-final-dce5f37/r1-phase2.csv) |
 
 ### Cách chạy lại
 
-Để tái lập toàn bộ lượt đo trên Kaggle CPU, mở [Face Check-in Phase 2 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) (hoặc nạp [face-checkin-phase2-benchmark.ipynb](benchmark/phase2/face-checkin-phase2-benchmark.ipynb)) với Accelerator tắt và Internet bật, chạy lần lượt các cell để thực thi [scripts/phase2_bench.py](../scripts/phase2_bench.py).
+- **Tái lập lượt đo SQLite A/B Đợt 1 trên Kaggle CPU:** mở [Face Check-in Phase 2 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) (hoặc nạp [face-checkin-phase2-benchmark.ipynb](benchmark/phase2/face-checkin-phase2-benchmark.ipynb)) với Accelerator tắt và Internet bật để chạy [scripts/phase2_bench.py](../scripts/phase2_bench.py).
+- **Chạy bộ đo PostgreSQL 16 Đợt 2 trên Kaggle CPU:** nạp [face-checkin-phase2-pg-benchmark.ipynb](benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) (4 vCPU, Accelerator tắt, Internet bật) để cài PostgreSQL 16 cục bộ và chạy trọn bộ `prepare`, `ab-core`, `explain`, `bulkhead`, `small-pool`, `security`, `summarize` của [scripts/phase2_pg_bench.py](../scripts/phase2_pg_bench.py).
+- **Chạy diễn tập ngắt PostgreSQL trên Docker Compose cục bộ:** sau khi dựng stack bằng `docker compose up -d --wait`, chạy:
 
-Để kiểm tra nhanh trên máy cá nhân trước khi chạy benchmark:
+```bash
+uv run python scripts/drill_db_outage.py --base-url http://127.0.0.1:8000 --outage-seconds 5 --output artifacts/db_outage_drill
+# Hoặc kiểm tra nhanh không cần Docker:
+uv run python scripts/drill_db_outage.py --dry-run --output artifacts/db_outage_dry_run
+```
+
+- **Kiểm tra nhanh toàn bộ cổng chất lượng trên máy cá nhân:**
 
 ```bash
 uv sync --python 3.12 --frozen --extra dev

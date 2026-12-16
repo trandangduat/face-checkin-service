@@ -1,6 +1,6 @@
-# Đặc tả API — Face Check-in Service Pha 1
+# Đặc tả API — Face Check-in Service
 
-Đối chiếu router, schema, service và repository; cơ chế middleware cập nhật ngày 2026-10-19.
+Đối chiếu router, schema, service và repository; cập nhật bổ sung các endpoint và cơ chế Pha 2 (`V01b`, `V04`, `V05`, `V06`).
 Dùng cho review nghiệp vụ và bàn giao. [OpenAPI JSON](openapi.json) chứa schema máy đọc được; tài liệu này bổ sung
 quyền, lỗi nghiệp vụ và các hành vi chưa thể hiện hết trong OpenAPI.
 
@@ -8,7 +8,9 @@ quyền, lỗi nghiệp vụ và các hành vi chưa thể hiện hết trong Op
 
 - URL local mặc định: `http://localhost:8000`; API nghiệp vụ có tiền tố `/api/v1`.
 - Swagger: `/docs`; OpenAPI runtime: `/openapi.json`.
+- Mọi HTTP response đều mang header `X-Request-Id` do `ObservabilityMiddleware` gắn (giữ nguyên giá trị hợp lệ từ client sau khi làm sạch tối đa 128 ký tự ASCII in được, hoặc tự sinh UUID4 hex nếu thiếu).
 - API được bảo vệ nhận `Authorization: Bearer <access_token>`.
+- `POST /api/v1/checkins` hỗ trợ xác thực thiết bị qua header `X-Device-Key` khi bật `REQUIRE_DEVICE_KEY=true` (mặc định `false` để tương thích ngược Pha 1).
 - `AuthenticationMiddleware` xác minh JWT và tải user hiện hành một lần/request; dependency
   lấy user từ request và kiểm tra quyền. Không có Bearer credential thì endpoint công khai vẫn
   hoạt động. Nếu chủ động gửi Bearer token sai/hết hạn hoặc user đã xóa, middleware trả JSON
@@ -33,6 +35,8 @@ quyền, lỗi nghiệp vụ và các hành vi chưa thể hiện hết trong Op
 | `CheckInResult` | `checkin_time`, `similarity_score`, `threshold` | Thời điểm; score `[-1,1]` hoặc `null`; ngưỡng `[-1,1]` |
 | `CheckInResult` | `status`, `full_name` | `success`/`unmatched`/`no_face`; tên hoặc `null` |
 | `TokenResponse` | `access_token`, `token_type` | Chuỗi token; `"bearer"` |
+| `DeviceResponse` | `id`, `name`, `key_prefix`, `is_active`, `created_at`, `revoked_at` | Thông tin thiết bị kiosk; chỉ hiển thị tiền tố khóa, không lộ khóa gốc |
+| `DeviceCreateResponse` | Các field của `DeviceResponse` + `api_key` | Trả khóa gốc `api_key` đúng một lần khi tạo mới |
 
 Chỉ POST check-in bổ sung `full_name` khi khớp user. GET danh sách/chi tiết check-in hiện trả
 `full_name: null`, kể cả record `success`, vì chỉ ánh xạ record domain. `success` trong lịch sử
@@ -44,17 +48,22 @@ Path có dấu `{...}` dùng đúng tên tham số trong OpenAPI.
 
 | Method và path | Quyền | Input | Thành công | Lỗi nghiệp vụ/chính |
 |---|---|---|---|---|
-| `GET /health` | Công khai | Không | `200 {"status":"ok"}` | Chỉ phản ánh handler hoạt động, không kiểm tra DB/model |
+| `GET /health` | Công khai | Không | `200 {"status":"ok"}` | Tương thích ngược; chỉ phản ánh handler hoạt động, không chạm DB/model |
+| `GET /health/live` | Công khai | Không | `200 {"status":"alive"}` | Liveness probe, không chạm DB/model để tránh restart loop |
+| `GET /health/ready` | Công khai | Không | `200 {"status":"ready","checks":{"database":"ok","embedder_loaded":bool}}` | `503 not_ready` khi kiểm tra `SELECT 1` lỗi hoặc quá timeout (không lộ DSN/stack trace) |
 | `POST /api/v1/auth/login` | Công khai | OAuth2 form `username`, `password` | `200 TokenResponse` | `401` sai credential; `422` thiếu field |
 | `GET /api/v1/auth/me` | Đăng nhập | Bearer token | `200 UserRead` | `401` token thiếu/sai/hết hạn hoặc user đã xóa |
 | `POST /api/v1/users` | Admin | JSON `UserCreate` | `201 UserRead` | `400` email trùng; `401`/`403`; `422` input sai |
 | `GET /api/v1/users` | Admin | Không | `200 UserRead[]` | `401`/`403` |
 | `GET /api/v1/users/{user_id}` | Admin hoặc chính user | ID trên path | `200 UserRead` | `401`/`403`/`404`; `422` ID sai |
 | `DELETE /api/v1/users/{user_id}` | Admin | ID trên path | `204` | `401`/`403`/`404`; `422` ID sai |
-| `POST /api/v1/face-profiles` | Đăng nhập | Multipart `image` | `201 FaceProfileRead` | `400` ảnh sai; `401`; `422` thiếu ảnh/không mặt/nhiều mặt/lỗi embedding |
+| `POST /api/v1/devices` | Admin | JSON `DeviceCreateRequest` (`name`) | `201 DeviceCreateResponse` | `401`/`403`; `422` input sai |
+| `GET /api/v1/devices` | Admin | Không | `200 DeviceResponse[]` | `401`/`403` |
+| `POST /api/v1/devices/{device_id}/revoke` | Admin | ID trên path | `200 DeviceResponse` | `401`/`403`/`404`; `409` thiết bị đã thu hồi |
+| `POST /api/v1/face-profiles` | Đăng nhập | Multipart `image` | `201 FaceProfileRead` | `400` ảnh sai; `401`; `422` thiếu ảnh/không mặt/nhiều mặt/lỗi embedding; `503` quá tải suy luận (khi bật bulkhead) |
 | `GET /api/v1/face-profiles` | Đăng nhập | Query `user_id` tùy chọn | `200 FaceProfileRead[]` | `401`; `404` user lọc không tồn tại; `422` query sai |
 | `DELETE /api/v1/face-profiles/{profile_id}` | Admin hoặc chủ profile | ID trên path | `204` | `401`/`403`/`404`; `422` ID sai |
-| `POST /api/v1/checkins` | Công khai | Multipart `image` | `201 CheckInResult` | `400` ảnh sai; `404` unmatched; `422` thiếu ảnh/không mặt/nhiều mặt/lỗi embedding |
+| `POST /api/v1/checkins` | Công khai (hoặc `X-Device-Key` khi bật `REQUIRE_DEVICE_KEY`) | Multipart `image`, header tùy chọn `X-Device-Key` | `201 CheckInResult` | `400` ảnh sai; `401` sai/thiếu/thu hồi device key; `404` unmatched; `422` thiếu ảnh/không mặt/nhiều mặt/lỗi embedding; `429` vượt rate limit; `503` quá tải suy luận |
 | `GET /api/v1/checkins` | Đăng nhập | Query `user_id`, `start`, `end`, `limit` | `200 CheckInResult[]` | `401`; `422` query sai |
 | `GET /api/v1/checkins/{record_id}` | Admin hoặc user của record | ID trên path | `200 CheckInResult` | `401`/`403`/`404`; `422` ID sai |
 | `DELETE /api/v1/checkins/{record_id}` | Admin | ID trên path | `204` | `401`/`403`/`404`; `422` ID sai |
@@ -119,8 +128,19 @@ Hai nhánh thất bại nghiệp vụ **vẫn ghi DB**, nhưng response là lỗ
 | Không có mặt trong ảnh giải mã được | `422` | `status=no_face`, score/liên kết `null` | `record_id` |
 
 Ảnh rỗng, quá dung lượng, MIME sai hoặc không giải mã được trả `400`; nhiều mặt/lỗi embedding
-trả `422`. Các nhánh này không tạo bản ghi audit. Mỗi request success tạo một record mới;
-baseline không chống gửi lặp và không có idempotency key.
+trả `422`. Các nhánh này không tạo bản ghi audit. Khi bật các cờ Pha 2:
+- `REQUIRE_DEVICE_KEY=true`: kiểm tra header `X-Device-Key` trước khi xử lý ảnh; thiếu/sai/đã thu hồi trả `401 DeviceUnauthorized` (không tạo bản ghi audit).
+- `RATE_LIMIT_ENABLED=true`: kiểm tra hạn mức theo `device:{id}` (nếu đã xác thực thiết bị) hoặc `ip:{client}` trước khi giải mã ảnh/chạy AI; vượt hạn mức trả `429 RateLimitExceeded` kèm header `Retry-After`.
+- `INFERENCE_BULKHEAD_ENABLED=true`: khi vượt quá `INFERENCE_MAX_CONCURRENT` quá thời gian `INFERENCE_WAIT_MS`, trả `503 InferenceOverloaded` kèm header `Retry-After`.
+
+Mỗi request success tạo một record mới; hệ thống chưa chống gửi lặp và chưa có idempotency key.
+
+### Quản lý thiết bị điểm danh (`/api/v1/devices`)
+
+- Chỉ tài khoản `admin` được phép gọi.
+- `POST /api/v1/devices`: tạo thiết bị mới theo `name` (1–120 ký tự), trả `201 DeviceCreateResponse` chứa `api_key` gốc (`fck_...`) **đúng một lần**; server chỉ lưu SHA-256 hash và `key_prefix`.
+- `GET /api/v1/devices`: liệt kê các thiết bị đã đăng ký (`DeviceResponse[]`, không chứa `api_key`).
+- `POST /api/v1/devices/{device_id}/revoke`: vô hiệu hóa thiết bị ngay lập tức (`is_active=false`, gán `revoked_at`). Thu hồi lại thiết bị đã vô hiệu hóa trả `409 DeviceAlreadyRevoked`; không tìm thấy trả `404 DeviceNotFound`.
 
 ### GET `/api/v1/checkins`
 
@@ -155,10 +175,13 @@ Không nên giả định mọi response lỗi cùng một schema. `401` có hea
 | HTTP | Các tình huống tiêu biểu |
 |---|---|
 | `400` | `EmailAlreadyExists`, `InvalidEmail`, `InvalidImage` |
-| `401` | Thiếu/sai/hết hạn token, user trong token không còn tồn tại, đăng nhập sai |
+| `401` | Thiếu/sai/hết hạn token, user trong token không còn tồn tại, đăng nhập sai; `DeviceUnauthorized` khi thiếu/sai/thu hồi `X-Device-Key` |
 | `403` | Thiếu vai trò admin hoặc không sở hữu tài nguyên |
-| `404` | User/profile/record không tồn tại; riêng POST check-in là `UnmatchedFace` có audit |
+| `404` | User/profile/record/device không tồn tại; riêng POST check-in là `UnmatchedFace` có audit |
+| `409` | `DeviceAlreadyRevoked` khi thu hồi thiết bị đã bị thu hồi trước đó |
 | `422` | Validation input; `NoFaceDetected`, `MultipleFacesDetected`, `FaceEmbeddingFailed` |
+| `429` | `RateLimitExceeded` kèm header `Retry-After` (khi bật `RATE_LIMIT_ENABLED=true`) |
+| `503` | `InferenceOverloaded` kèm header `Retry-After` (khi bật bulkhead quá tải), hoặc `/health/ready` báo `not_ready` khi DB không sẵn sàng |
 
 OpenAPI tự sinh hiện mô tả response thành công và validation `422`, chưa khai báo đầy đủ schema
 lỗi domain cho từng route. Client cần đọc bảng lỗi ở tài liệu này. Việc đồng bộ error contract

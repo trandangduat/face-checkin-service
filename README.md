@@ -99,14 +99,17 @@ docs/               # API JSON, ERD, kiến trúc, baseline, vận hành
 
 | Method / path | Mục đích và dữ liệu vào | Quyền |
 |---|---|---|
+| `GET /health`, `/health/live`, `/health/ready` | Kiểm tra tương thích, liveness (không chạm DB/ML) và readiness (`SELECT 1`) | Công khai |
 | `POST /api/v1/auth/login` | OAuth2 form: `username` là email, `password`, trả access token | Công khai |
 | `GET /api/v1/auth/me` | Thông tin user đang đăng nhập | Đăng nhập |
 | `POST /api/v1/users` | JSON: `email`, `password`, `full_name`, `role` tùy chọn | Admin |
 | `GET /api/v1/users/{user_id}` | Thông tin tài khoản theo ID | Chính user hoặc admin |
+| `POST /api/v1/devices`, `GET /api/v1/devices` | Tạo khóa thiết bị kiosk (trả `api_key` một lần) và liệt kê thiết bị | Admin |
+| `POST /api/v1/devices/{device_id}/revoke` | Thu hồi quyền truy cập của thiết bị kiosk ngay lập tức | Admin |
 | `POST /api/v1/face-profiles` | Multipart field `image`, đăng ký cho user hiện hành | Đăng nhập |
 | `GET /api/v1/face-profiles` | Danh sách hồ sơ, query `user_id` tùy chọn | User chỉ thấy của mình, admin được lọc toàn bộ |
 | `DELETE /api/v1/face-profiles/{profile_id}` | Xóa hồ sơ mặt | Chủ hồ sơ hoặc admin |
-| `POST /api/v1/checkins` | Multipart field `image`, nhận diện và ghi sự kiện | Công khai |
+| `POST /api/v1/checkins` | Multipart field `image`, tùy chọn `X-Device-Key` (`429`/`503` khi bật rate limit/bulkhead) | Công khai (hoặc thiết bị hợp lệ khi bật `REQUIRE_DEVICE_KEY`) |
 | `GET /api/v1/checkins` | Lọc `user_id`, `start`, `end`, `limit` | User chỉ thấy của mình, admin được lọc toàn bộ |
 | `GET /api/v1/checkins/{record_id}` | Chi tiết sự kiện | User gắn với record hoặc admin |
 
@@ -200,6 +203,12 @@ Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`dce
 
 Thời gian nạp mô hình AI lần đầu khi khởi động server tăng nhẹ `4,55%` (`954,64 → 998,02 ms`), nhưng chỉ diễn ra một lần lúc bật ứng dụng nên không ảnh hưởng đến các request điểm danh. Chi tiết điều kiện đo, số liệu đầy đủ (`p99`, `CPU`, khoảng `min–max`) và cách chạy lại nằm tại [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu đo thô](docs/benchmark/phase2/kaggle-final-dce5f37/) và [notebook lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb).
 
+Ngoài 3 cải tiến Đợt 1 trên, nhóm đã hoàn thiện tiếp **Đợt 2 (`V01b`, `V04`, `V05`, `V06`)** với cờ tính năng mặc định tắt để tương thích ngược Pha 1:
+- **Inference Bulkhead (`V01b`):** `BoundedFaceEmbedder` giới hạn số lượt suy luận đồng thời (`503` + `Retry-After`) nhằm bảo vệ tải hỗn hợp.
+- **Bảo mật thiết bị & Rate Limit (`V04`):** quản lý khóa thiết bị `/api/v1/devices` (migration `0004`, `X-Device-Key`, thu hồi tức thời) và `TokenBucketRateLimiter` (`429` + `Retry-After`) chặn quá tải trước bước giải mã ảnh/AI.
+- **Tách đọc/ghi & phiên DB (`V05`):** `CheckInReadService` cho `GET`/`DELETE` không phụ thuộc mô hình AI; `POST /api/v1/checkins` giải phóng DB session trong lúc chạy suy luận CPU và cấu hình được SQLAlchemy pool.
+- **Quan sát vận hành (`V06`):** `ObservabilityMiddleware` gắn `X-Request-Id` và ghi log JSON theo công đoạn (`app.access`, không lộ bí mật/ảnh/vector), tách `/health/live` & `/health/ready`, kèm kịch bản diễn tập ngắt PostgreSQL ([scripts/drill_db_outage.py](scripts/drill_db_outage.py)) và bộ đo PostgreSQL 16 trên Kaggle ([scripts/phase2_pg_bench.py](scripts/phase2_pg_bench.py), [notebook PG16](docs/benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) — các lượt đo PG16 & diễn tập Docker thật chưa chạy lượt đo chính thức, trạng thái chi tiết xem tại [báo cáo Phase 2](docs/phase2-benchmark.md#5-bộ-đo-postgresql-16-trên-kaggle-explain-analyze-buffers-và-diễn-tập-ngắt-db)).
+
 ## Đối chiếu yêu cầu đề bài
 
 Bảng dưới chỉ ra nơi đáp ứng từng yêu cầu trong [đề bài](docs/sa-requirements-2026.md). Danh mục
@@ -229,7 +238,7 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | [Baseline Phase 1](docs/phase-1-benchmark.md) | Điều kiện đo, số liệu Kaggle CPU, giới hạn và cách chạy lại hoặc so sánh trước/sau | Đánh giá hiệu năng hoặc chuẩn bị đo Phase 2 |
 | [Số liệu gốc](docs/benchmark/) | CSV và metadata của lượt đo baseline | Kiểm tra lại số liệu trong báo cáo |
 | [Phân tích cải tiến Phase 2](docs/phase-2-improvements.md) | Vấn đề V01–V09, hướng thử nghiệm, tiêu chí và quy trình đánh giá | Chọn và triển khai cải tiến Phase 2 |
-| [Báo cáo Phase 2](docs/phase2-benchmark.md) | Lý do chọn 3 cải tiến, cách xử lý và kết quả đo trước/sau trên Kaggle CPU | Đối chiếu kết quả trước/sau cải tiến |
-| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-final-dce5f37/) | Bảng tổng hợp CSV, 4 file kiểm chứng rollback, metadata phần cứng mẫu, [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) và [bản lưu trong repo](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb) | Kiểm tra lại số liệu gốc Phase 2 |
+| [Báo cáo Phase 2](docs/phase2-benchmark.md) | Kết quả đo Đợt 1 (`V01`–`V03`), thiết kế Đợt 2 (`V01b`, `V04`–`V06`), bộ đo PG16 và đánh đổi kiến trúc | Đối chiếu kết quả trước/sau cải tiến |
+| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-final-dce5f37/) | Bảng tổng hợp CSV Đợt 1, 4 file kiểm chứng rollback, metadata phần cứng, [notebook SQLite A/B](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb), [notebook PostgreSQL 16](docs/benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) và [kịch bản diễn tập ngắt DB](scripts/drill_db_outage.py) | Kiểm tra số liệu gốc hoặc chạy lại benchmark/diễn tập |
 
 
