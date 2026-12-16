@@ -1,6 +1,6 @@
 # Đặc tả API — Face Check-in Service
 
-Đối chiếu router, schema, service và repository; cập nhật bổ sung các endpoint và cơ chế Pha 2 (`V01b`, `V04`, `V05`, `V06`).
+Đối chiếu router, schema, service và repository; cập nhật bổ sung các endpoint và cơ chế Pha 2 (`V01`–`V06`).
 Dùng cho review nghiệp vụ và bàn giao. [OpenAPI JSON](openapi.json) chứa schema máy đọc được; tài liệu này bổ sung
 quyền, lỗi nghiệp vụ và các hành vi chưa thể hiện hết trong OpenAPI.
 

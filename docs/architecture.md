@@ -154,7 +154,7 @@ replica cần đồng bộ hạn mức rate-limit qua Redis. Bỏ hỗ trợ PBK
 
 **Lựa chọn:** InsightFace buffalo_s chạy CPU (Phase 2 giới hạn nạp đúng 2 module `detection` và
 `recognition`), model được tạo khi cần và tái sử dụng trong process. Khi bật
-`INFERENCE_BULKHEAD_ENABLED=true` (`V01b`), `BoundedFaceEmbedder` bọc `FaceEmbedder` bằng
+`INFERENCE_BULKHEAD_ENABLED=true` (`V01`), `BoundedFaceEmbedder` bọc `FaceEmbedder` bằng
 `BoundedSemaphore` (`INFERENCE_MAX_CONCURRENT`, `INFERENCE_WAIT_MS`) để từ chối sớm bằng `503` +
 `Retry-After` khi CPU bão hòa. Embedding float32, L2-normalized, lưu dạng bytes kèm model và
 dimension. Repository lọc theo model/dimension trong SQL qua composite index
@@ -163,9 +163,9 @@ thêm/xóa và kiểm tra dấu vân tay DB mỗi lượt). Service chọn cosin
 định 0.40; lưu ngưỡng cùng record.
 
 **Lý do và đánh đổi:** phù hợp máy dev/Kaggle, lưu trữ gọn, giữ matching độc lập với DB, giảm mạnh
-chi phí suy luận cũng như đọc lặp 1.000+ hồ sơ và giữ phản hồi ổn định hơn khi quá tải. Tuy nhiên,
+chi phí suy luận cũng như đọc lặp 1.000+ hồ sơ và bảo vệ luồng đọc dưới tải hỗn hợp. Tuy nhiên,
 cache RAM và bulkhead nằm theo từng tiến trình nên khi mở rộng nhiều worker cần đồng bộ cache;
-ngưỡng hiện tại chưa được đánh giá trên tập ảnh thực tế (`V09`).
+ngưỡng hiện tại chưa được đánh giá trên tập ảnh thực tế.
 
 **Khi cần xem lại:** tốc độ hoặc độ chính xác không đạt yêu cầu. Đổi model cần tạo lại embedding
 hoặc tách hồ sơ theo model; không trộn vector khác model dù cùng dimension.
@@ -173,7 +173,7 @@ hoặc tách hồ sơ theo model; không trộn vector khác model dù cùng dim
 ### Infrastructure
 
 **Lựa chọn:** Compose gồm app, migrate và postgres; app chờ migration thành công. Database và
-model cache có volume riêng. Chưa dùng Redis, Read Replica, pgvector, FAISS hoặc async database.
+model cache có volume riêng. Chưa dùng Redis, pgvector, FAISS hoặc async database.
 
 Dockerfile dùng Python 3.12 slim qua hai giai đoạn. `builder` cài dependency từ `uv.lock` bằng
 `uv sync --frozen` và cài ứng dụng vào `.venv`; tách bước copy dependency/code để tận dụng cache.
@@ -187,40 +187,35 @@ mount vào `/var/lib/postgresql/data`, còn `insightface_models` mount vào `/ho
 thay container vẫn giữ dữ liệu nếu chưa xóa volume.
 
 Model được tải khi dependency embedder khởi tạo và chưa có cache; nhờ `CheckInReadService` (`V05`),
-các route `GET`/`DELETE /api/v1/checkins` không còn kích hoạt tải/nạp model. Về vận hành (`V06`),
+các route `GET`/`DELETE /api/v1/checkins` không kích hoạt tải/nạp model. Về vận hành (`V06`),
 `ObservabilityMiddleware` gắn `X-Request-Id` và ghi log JSON theo công đoạn tới `app.access` (không
 ghi bí mật/ảnh/embedding), đồng thời tách `/health` (tương thích ngược), `/health/live` (không chạm
 DB/model) và `/health/ready` (`SELECT 1` có timeout, không lộ DSN/traceback).
 
-**Lý do và đánh đổi:** giữ triển khai gọn nhẹ — Phase 2 chỉ bổ sung cache ma trận trong RAM và
-composite index SQL khi đã có số đo chứng minh nút thắt, vẫn tránh dựng thêm Redis, Read Replica,
-pgvector hay FAISS. Tách liveness/readiness ngăn restart loop khi DB gián đoạn nhưng không thay thế
-high-availability của PostgreSQL đơn lẻ. Migration chạy một lần trước app để tránh các replica cùng
-nâng schema. Khóa dependency giúp tái lập package; build hai giai đoạn và loại dữ liệu phụ giảm thành
-phần trong image chạy. Base image hiện chưa khóa theo digest, nên không bảo đảm image giống hệt ở mọi
-lần build. Tải model lúc dùng giúp tách model khỏi image nhưng tạo độ trễ lần đầu và yêu cầu
-Internet khi cache trống. Cách build, chuẩn bị model và xử lý lỗi nằm ở [hướng dẫn vận hành](running.md).
+**Lý do và đánh đổi:** giữ triển khai gọn nhẹ với cache ma trận trong RAM và composite index SQL.
+Migration chạy một lần trước app để tránh các replica cùng nâng schema. Khóa dependency giúp tái lập
+package; build hai giai đoạn và loại dữ liệu phụ giảm thành phần trong image chạy. Base image hiện
+chưa khóa theo digest, nên không bảo đảm image giống hệt ở mọi lần build. Tải model lúc dùng giúp
+tách model khỏi image nhưng tạo độ trễ lần đầu và yêu cầu Internet khi cache trống. Cách build,
+chuẩn bị model và xử lý lỗi nằm ở [hướng dẫn vận hành](running.md).
 
-**Khi cần xem lại:** có nhu cầu scale nhiều replica hoặc high-availability (Redis cho rate-limit/cache,
-PostgreSQL streaming replication). Hạ tầng mới cần đi cùng kiểm thử hành vi lỗi, tính nhất quán và
-benchmark trước/sau.
+**Khi cần xem lại:** có nhu cầu mở rộng hoặc phép đo chứng minh lợi ích. Hạ tầng mới cần đi cùng
+kiểm thử hành vi lỗi, tính nhất quán và benchmark trước/sau.
 
 ### Benchmark
 
 **Lựa chọn:** đo trên Kaggle CPU, Uvicorn một worker ngoài Compose; tách tải điểm danh và đọc lịch
-sử, hỗ trợ đo cả SQLite (Pha 1 & Pha 2 Đợt 1) và PostgreSQL 16 (Pha 1 & bộ đo Đợt 2 tại
-`scripts/phase2_pg_bench.py`, kèm `EXPLAIN (ANALYZE, BUFFERS)` và kịch bản diễn tập ngắt DB
-`scripts/drill_db_outage.py`). Percentile dùng nearest-rank; warm-up tách khỏi số liệu và có khoảng
-lặng trước khi đo CPU. Kết quả lưu CSV kèm metadata. Notebook Pha 1:
+sử, đo trên cả PostgreSQL 16 (`scripts/phase2_pg_bench.py`, kèm `EXPLAIN (ANALYZE, BUFFERS)`) và
+SQLite (`scripts/phase2_bench.py`). Percentile dùng nearest-rank; warm-up tách khỏi số liệu và có
+khoảng lặng trước khi đo CPU. Kết quả lưu CSV/JSON kèm metadata. Notebook Pha 1:
 [Face Check-in Benchmark trên Kaggle](https://www.kaggle.com/code/tphu25/face-checkin-benchmark);
-Notebook Pha 2: [SQLite A/B](benchmark/phase2/face-checkin-phase2-benchmark.ipynb) và
-[PostgreSQL 16](benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb).
+Notebook Pha 2: [PostgreSQL 16](benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) và
+[SQLite](benchmark/phase2/face-checkin-phase2-benchmark.ipynb).
 
 **Lý do và đánh đổi:** Kaggle notebook không chạy Docker; kết quả chỉ đại diện cấu hình đã đo.
-Khi đo bulkhead (`V01b`), cần tách riêng độ trễ của request HTTP `201` khỏi phản hồi `503` trả nhanh
-để không làm méo `p95`/`p99`. Bộ baseline Pha 1 đo ngày 27/10/2026 tại commit `3503b24`, 8.480 request
-không lỗi HTTP; bộ đối chứng Đợt 1 Pha 2 đo 3 cặp luân phiên giữa `247db09` và `dce5f37`. Chi tiết
-nằm trong [báo cáo baseline](phase-1-benchmark.md) và [báo cáo Phase 2](phase2-benchmark.md).
+Khi đo bulkhead (`V01`), độ trễ `POST` được tách riêng cho phản hồi HTTP `201` khỏi phản hồi `503`.
+Chi tiết số liệu nằm trong [báo cáo baseline](phase-1-benchmark.md) và
+[báo cáo Phase 2](phase2-benchmark.md).
 
 **Khi cần xem lại:** đổi phần cứng, dữ liệu, workload hoặc tham số phải đo lại baseline tương ứng.
 CI kiểm tra unit/API/integration, phân tầng, Docker và Compose; test model thật chạy riêng.

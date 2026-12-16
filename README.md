@@ -182,42 +182,29 @@ Chi tiết bàn giao gồm mã nguồn, [migration](alembic/versions/), [seed](s
 
 ## 8. Kết quả cải tiến Phase 2
 
-Dựa trên đánh giá hệ thống và các đề xuất từ Phase 1, nhóm triển khai ba cải tiến trọng tâm giúp tăng hiệu năng xử lý, khả năng mở rộng và độ an toàn dữ liệu:
+Dựa trên đánh giá hệ thống và các đề xuất từ Phase 1, nhóm triển khai 6 cải tiến (`V01`–`V06`) với các cờ tính năng mới mặc định tắt để giữ tương thích ngược hoàn toàn với Phase 1:
 
-1. **Giảm tải suy luận khuôn mặt (`V01`):** Giới hạn bộ nhận diện chỉ nạp 2 module thực sự cần thiết (`detection` và `recognition`), bỏ qua 3 module thừa (dự đoán điểm mốc 68/106 điểm và giới tính/tuổi) nhưng vẫn giữ nguyên vector 512 chiều để tương thích hồ sơ cũ.
-2. **Tối ưu truy vấn và so khớp hồ sơ (`V02`):** Chuyển bước lọc hồ sơ tương thích xuống SQL kết hợp chỉ mục tổng hợp (composite index) và bộ nhớ đệm ma trận vector trong RAM (tự động hủy cache khi thêm/xóa hồ sơ hoặc xóa tài khoản).
-3. **Bảo vệ toàn vẹn dữ liệu khi phát sinh lỗi (`V03`):** Siết quy tắc giao dịch database để chỉ lưu lại bản ghi lịch sử thất bại hợp lệ (không có mặt hoặc không khớp ai), tự động hủy toàn bộ thay đổi nếu phát sinh lỗi nghiệp vụ hoặc lỗi hệ thống khác giữa chừng.
+1. **Giảm tải và kiểm soát quá tải suy luận khuôn mặt (`V01`):** Giới hạn InsightFace `buffalo_s` chỉ nạp 2 module cần thiết (`detection` và `recognition`), giữ nguyên vector 512 chiều; bổ sung `BoundedFaceEmbedder` (bulkhead tùy chọn, trả `503` + `Retry-After`) để bảo vệ luồng đọc dưới tải hỗn hợp.
+2. **Tối ưu truy vấn và so khớp hồ sơ khuôn mặt (`V02`):** Đẩy bước lọc theo mô hình/số chiều xuống SQL, bổ sung composite index (`0003`) và cache ma trận vector đã chuẩn hóa trong RAM có kiểm tra dấu vân tay và tự hủy khi thêm/xóa hồ sơ hoặc tài khoản.
+3. **Chống ghi dở dữ liệu khi phát sinh lỗi (`V03`):** Siết quy tắc commit để chỉ lưu giao dịch khi thành công hoặc khi `NoFaceDetected`/`UnmatchedFace` đã tạo sẵn `record_id` hợp lệ; mọi lỗi khác đều rollback sạch.
+4. **Xác thực thiết bị và giới hạn tần suất (`V04`):** Bổ sung bảng `devices` (`0004`), API quản trị `/api/v1/devices` (khóa `X-Device-Key` băm SHA-256, thu hồi tức thời) và `TokenBucketRateLimiter` (`429` + `Retry-After`) chặn quá tải trước bước giải mã ảnh/AI.
+5. **Tách luồng đọc/ghi và giải phóng kết nối DB (`V05`):** Tạo `CheckInReadService` cho `GET`/`DELETE` không phụ thuộc `FaceEmbedder`; tách suy luận CPU ở `POST /api/v1/checkins` ra ngoài phiên DB và cấu hình hóa SQLAlchemy pool.
+6. **Quan sát vận hành và probe sức khỏe (`V06`):** Thêm `ObservabilityMiddleware` (`X-Request-Id` và log JSON theo công đoạn tại `app.access`, không ghi bí mật/ảnh/embedding), tách `/health/live` & `/health/ready`, kèm kịch bản diễn tập ngắt DB ([scripts/drill_db_outage.py](scripts/drill_db_outage.py)).
 
-Bảng dưới đối chiếu kết quả đo trước (`247db09`) và sau (`dce5f37`) trên cùng cấu hình Kaggle CPU 4 vCPU, SQLite, Uvicorn một worker (trung vị qua 3 cặp đo luân phiên dùng chung dữ liệu mẫu; số liệu ở mục 5 là baseline PostgreSQL Phase 1, còn bảng này đo cặp đối chứng trên SQLite):
+Bảng dưới tổng hợp kết quả đo đối chứng chính thức trên Kaggle CPU 4 vCPU, **PostgreSQL 16.16**, Uvicorn 1 worker (`247db09` vs `4414d43`, trung vị qua 3 cặp luân phiên, `0` lỗi HTTP; riêng bài kiểm thử rollback `V03` và đo tách bước so khớp chạy theo bộ đo SQLite `247db09` vs `dce5f37`):
 
-| Hạng mục kiểm tra | Trước cải tiến (`247db09`) | Sau cải tiến (`dce5f37`) | Thay đổi |
+| Hạng mục kiểm tra | Trước cải tiến (`247db09`) | Sau cải tiến | Kết quả |
 |---|---:|---:|---|
-| Điểm danh (`POST /api/v1/checkins`, 4 luồng), độ trễ `p95` | 570,36 ms | 221,76 ms | Giảm 61,12% |
-| Điểm danh (`POST /api/v1/checkins`, 4 luồng), Throughput | 9,11 req/s | 26,42 req/s | Tăng 190,12% |
-| Điểm danh (`POST /api/v1/checkins`, 4 luồng), RAM Peak | 928.456 KiB | 536.164 KiB | Giảm 42,25% |
-| Đọc & so khớp 1.000 hồ sơ (nửa khác mô hình AI), `p95` | 79,82 ms | 1,01 ms | Giảm 98,73% |
-| Đọc & so khớp 1.000 hồ sơ (cùng mô hình AI), `p95` | 85,28 ms | 1,32 ms | Giảm 98,46% |
-| Điểm danh toàn luồng 1.000 hồ sơ cùng mô hình AI (4 luồng), `p95` | 808,55 ms | 225,60 ms | Giảm 72,10% |
-| Tra cứu lịch sử (`GET /api/v1/checkins`, 4 luồng), `p95` | 40,53 ms | 41,26 ms | Tăng 1,80% (giữ nguyên) |
-| Kiểm tra rollback khi có lỗi (10 lượt giả lập lỗi nghiệp vụ sau ghi tạm) | 10/10 lỗi ghi dở | 0/10 lỗi ghi dở (50/50 lượt đạt) | Sạch dữ liệu dở |
+| Điểm danh (`POST /api/v1/checkins`, PG16, 4 luồng), `p95` / Throughput | 713,55 ms / 6,95 req/s | 239,40 ms / 21,91 req/s | Giảm 66,45% / Tăng 214,99% |
+| Điểm danh 1.000 hồ sơ cùng mô hình (PG16, 4 luồng), `p95` / Throughput | 1.098,42 ms / 4,84 req/s | 240,22 ms / 22,01 req/s | Giảm 78,13% / Tăng 354,70% |
+| Đọc & so khớp 1.000 hồ sơ hỗn hợp / cùng mô hình (in-process), `p95` | 79,82 / 85,28 ms | 1,01 / 1,32 ms | Giảm 98,73% / 98,46% |
+| Tra cứu lịch sử (`GET /api/v1/checkins`, PG16, 4 luồng), `p95` / RAM Peak | 44,11 ms / 1.125.492 KiB | 41,44 ms / 208.348 KiB | Giảm 6,05% / RAM giảm 81,49% |
+| Cold `GET /api/v1/checkins` đầu tiên (`V05`, PG16), độ trễ / nạp model | 935,80 ms (1 lần nạp) | 16,45 ms (0 lần nạp) | Giảm 98,24% (không nạp AI) |
+| Tải hỗn hợp 8 POST + 4 GET với Bulkhead (`V01`, PG16), `GET` `p95` / RPS | 294,99 ms / 21,50 req/s | 118,29 ms / 50,87 req/s | `GET` giảm 59,90% / tăng 136,57% |
+| Xác thực thiết bị & Rate Limit (`V04`, PG16, 6 tác nhân đồng thời) | Mở công khai | 6/6 kịch bản đạt | `401` 100%, spam `429` 96,67%, reader `200` 100% |
+| Kiểm tra rollback khi có lỗi (`V03`, 10 lượt giả lập lỗi sau ghi tạm) | 10/10 lỗi ghi dở | 0/10 lỗi ghi dở (50/50 lượt đạt) | Sạch dữ liệu dở |
 
-Thời gian nạp mô hình AI lần đầu khi khởi động server tăng nhẹ `4,55%` (`954,64 → 998,02 ms`), nhưng chỉ diễn ra một lần lúc bật ứng dụng nên không ảnh hưởng đến các request điểm danh. Chi tiết điều kiện đo Đợt 1 (SQLite) nằm tại [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle SQLite](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) và [số liệu `kaggle-final-dce5f37`](docs/benchmark/phase2/kaggle-final-dce5f37/).
-
-Ngoài 3 cải tiến Đợt 1 trên, nhóm đã hoàn thiện **Đợt 2 (`V01b`, `V04`, `V05`, `V06`)** với cờ tính năng mặc định tắt để tương thích ngược Pha 1 và chạy đo đối chứng chính thức trên **PostgreSQL 16.16** trên Kaggle CPU ([notebook Kaggle PG16](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark), [số liệu `kaggle-pg16-4414d43`](docs/benchmark/phase2/kaggle-pg16-4414d43/), `247db09` vs `4414d43`, `0` lỗi HTTP):
-
-| Hạng mục kiểm tra (Đợt 2 · Kaggle CPU PostgreSQL 16) | Trước cải tiến (`247db09`) | Sau cải tiến (`4414d43`) | Kết quả |
-|---|---:|---:|---|
-| Điểm danh (`POST /api/v1/checkins`, 4 luồng), `p95` / Throughput | 713,55 ms / 6,95 req/s | 239,40 ms / 21,91 req/s | Giảm 66,45% / Tăng 214,99% |
-| Điểm danh 1.000 hồ sơ cùng mô hình (4 luồng), `p95` / Throughput | 1.098,42 ms / 4,84 req/s | 240,22 ms / 22,01 req/s | Giảm 78,13% / Tăng 354,70% |
-| Tra cứu lịch sử (`GET /api/v1/checkins`, 4 luồng), `p95` / RAM Peak | 44,11 ms / 1.125.492 KiB | 41,44 ms / 208.348 KiB | Giảm 6,05% / RAM giảm 81,49% |
-| Cold `GET /api/v1/checkins` đầu tiên (`V05`), độ trễ / nạp model | 935,80 ms (1 lần nạp) | 16,45 ms (0 lần nạp) | Giảm 98,24% (không nạp AI) |
-| Tải hỗn hợp 8 POST + 4 GET với Bulkhead (`V01b`), `GET` `p95` / RPS | 294,99 ms / 21,50 req/s | 118,29 ms / 50,87 req/s | `GET` giảm 59,90% / tăng 136,57% |
-| Xác thực thiết bị & Rate Limit (`V04`, 6 tác nhân đồng thời) | Mở công khai | 6/6 kịch bản đạt | `401` 100%, spam `429` 96,67%, reader `200` 100% |
-
-- **Inference Bulkhead (`V01b`):** `BoundedFaceEmbedder` giới hạn số lượt suy luận đồng thời (`503` + `Retry-After`), giúp luồng đọc dưới tải hỗn hợp giảm `p95` gần 60% với đánh đổi chấp nhận được là goodput ghi `17,64 → 12,84 req/s` (`0%` `503` trong cửa sổ chờ `1.000 ms`).
-- **Bảo mật thiết bị & Rate Limit (`V04`):** quản lý khóa thiết bị `/api/v1/devices` (migration `0004`, `X-Device-Key`, thu hồi tức thời) và `TokenBucketRateLimiter` (`429` + `Retry-After`) chặn quá tải trước bước giải mã ảnh/AI.
-- **Tách đọc/ghi & phiên DB (`V05`):** `CheckInReadService` cho `GET`/`DELETE` không phụ thuộc mô hình AI; `POST /api/v1/checkins` giải phóng DB session khi chạy suy luận CPU (ở `DB_POOL_SIZE=2, DB_MAX_OVERFLOW=0`, goodput `POST` tăng `2,91×`, `0` timeout).
-- **Quan sát vận hành (`V06`):** `ObservabilityMiddleware` gắn `X-Request-Id` và xuất log JSON theo công đoạn (`app.access`, đã xác minh `19/19` dòng JSON sạch trên Uvicorn cục bộ), tách `/health/live` & `/health/ready`, kèm kịch bản diễn tập ngắt PostgreSQL ([scripts/drill_db_outage.py](scripts/drill_db_outage.py), đã đạt `--dry-run`; chạy trên Docker thật khi bật Docker Desktop). Chi tiết đánh đổi kiến trúc và `EXPLAIN (ANALYZE, BUFFERS)` xem tại [báo cáo Phase 2](docs/phase2-benchmark.md).
+Chi tiết toàn bộ bảng số liệu (`p99`, khoảng `min–max`, `EXPLAIN (ANALYZE, BUFFERS)`, kiểm chứng Uvicorn cục bộ và cách chạy lại) nằm tại [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle PG16](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark), [notebook Kaggle SQLite](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu PG16](docs/benchmark/phase2/kaggle-pg16-4414d43/) và [số liệu SQLite](docs/benchmark/phase2/kaggle-final-dce5f37/).
 
 ## Đối chiếu yêu cầu đề bài
 
@@ -232,7 +219,7 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | Đăng nhập; GET/POST cần xác thực qua middleware | Mục 4, [quyết định Auth](docs/architecture.md#auth); test middleware/RBAC |
 | Đóng gói Docker | Mục 7, [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [hướng dẫn vận hành](docs/running.md) |
 | Kiểm thử tải trên Kaggle CPU | Mục 5, [baseline](docs/phase-1-benchmark.md), [notebook Kaggle](https://www.kaggle.com/code/tphu25/face-checkin-benchmark) |
-| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle Phase 2](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu Kaggle](docs/benchmark/phase2/kaggle-final-dce5f37/) |
+| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook PG16](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark), [notebook SQLite](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu PG16](docs/benchmark/phase2/kaggle-pg16-4414d43/) |
 
 ## Phụ lục: Danh mục tài liệu
 
@@ -241,14 +228,14 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | [README](README.md) | Bài toán, nghiệp vụ, kiến trúc tổng quát, API chính, baseline, tech stack và cách chạy nhanh | Bắt đầu tìm hiểu dự án |
 | [Đề bài](docs/sa-requirements-2026.md) | Yêu cầu Phase 1 và gợi ý Phase 2 của môn học | Đối chiếu tiêu chí đánh giá |
 | [Kiến trúc](docs/architecture.md) | Phân tầng, các luồng xử lý chính và quyết định thiết kế (database, auth, embedding, hạ tầng, benchmark) | Review thiết kế hoặc trước khi sửa code |
-| [ERD](docs/erd.md) | Ba bảng dữ liệu, ràng buộc, index, cách lưu embedding và quy ước persistence | Làm việc với database hoặc migration |
+| [ERD](docs/erd.md) | Cấu trúc bảng dữ liệu, ràng buộc, index, cách lưu embedding và quy ước persistence | Làm việc với database hoặc migration |
 | [API spec](docs/api-spec.md) | Quy ước chung, schema response, quyền, mã lỗi và kịch bản kiểm thử trên Swagger | Tích hợp API, thiết bị điểm danh hoặc kiểm thử thủ công |
 | [OpenAPI JSON](docs/openapi.json) | Contract máy đọc được, sinh từ ứng dụng | Sinh client hoặc kiểm tra schema |
 | [Hướng dẫn vận hành](docs/running.md) | Runbook dựng stack từ máy sạch, seed, kiểm tra, cập nhật, xử lý sự cố, dọn dữ liệu và chạy test | Dựng, vận hành hoặc bàn giao hệ thống |
 | [Baseline Phase 1](docs/phase-1-benchmark.md) | Điều kiện đo, số liệu Kaggle CPU, giới hạn và cách chạy lại hoặc so sánh trước/sau | Đánh giá hiệu năng hoặc chuẩn bị đo Phase 2 |
-| [Số liệu gốc](docs/benchmark/) | CSV và metadata của lượt đo baseline | Kiểm tra lại số liệu trong báo cáo |
-| [Phân tích cải tiến Phase 2](docs/phase-2-improvements.md) | Vấn đề V01–V09, hướng thử nghiệm, tiêu chí và quy trình đánh giá | Chọn và triển khai cải tiến Phase 2 |
-| [Báo cáo Phase 2](docs/phase2-benchmark.md) | Kết quả đo Đợt 1 (SQLite) & Đợt 2 (PostgreSQL 16), `EXPLAIN (ANALYZE, BUFFERS)` và đánh đổi kiến trúc | Đối chiếu kết quả trước/sau cải tiến |
-| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-pg16-4414d43/) | Số liệu gốc Đợt 2 PostgreSQL 16 ([kaggle-pg16-4414d43](docs/benchmark/phase2/kaggle-pg16-4414d43/), [notebook PG16](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark)), số liệu Đợt 1 SQLite ([kaggle-final-dce5f37](docs/benchmark/phase2/kaggle-final-dce5f37/)), [bản notebook trong repo](docs/benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) và [kịch bản diễn tập ngắt DB](scripts/drill_db_outage.py) | Kiểm tra số liệu gốc hoặc chạy lại benchmark/diễn tập |
+| [Số liệu gốc](docs/benchmark/) | CSV và metadata của các lượt đo benchmark | Kiểm tra lại số liệu trong báo cáo |
+| [Phân tích cải tiến Phase 2](docs/phase-2-improvements.md) | Vấn đề V01–V09, hướng thử nghiệm, tiêu chí và quy trình đánh giá | Đối chiếu đề xuất cải tiến Phase 2 |
+| [Báo cáo Phase 2](docs/phase2-benchmark.md) | 6 cải tiến `V01`–`V06`, số liệu đối chứng PostgreSQL 16 & SQLite, `EXPLAIN (ANALYZE, BUFFERS)` và cách chạy lại | Đối chiếu kết quả trước/sau cải tiến |
+| [Số liệu & notebook Phase 2](docs/benchmark/phase2/kaggle-pg16-4414d43/) | Số liệu gốc PostgreSQL 16 ([kaggle-pg16-4414d43](docs/benchmark/phase2/kaggle-pg16-4414d43/)), SQLite ([kaggle-final-dce5f37](docs/benchmark/phase2/kaggle-final-dce5f37/)), [notebook PG16](docs/benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb), [notebook SQLite](docs/benchmark/phase2/face-checkin-phase2-benchmark.ipynb) và [kịch bản diễn tập ngắt DB](scripts/drill_db_outage.py) | Kiểm tra số liệu gốc hoặc chạy lại benchmark/diễn tập |
 
 
