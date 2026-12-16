@@ -5,7 +5,7 @@
 
 Sau khi tiếp nhận mã nguồn từ Pha 1, nhóm đo lại trên cấu hình Kaggle CPU 4 vCPU để xác định các nút thắt thực tế, triển khai 6 cải tiến (`V01`–`V06` theo [đề xuất Pha 2](phase-2-improvements.md)) và đo đối chứng trước/sau trên cùng phần cứng và dữ liệu mẫu. Toàn bộ cờ tính năng mới (`INFERENCE_BULKHEAD_ENABLED`, `REQUIRE_DEVICE_KEY`, `RATE_LIMIT_ENABLED`) đều mặc định `false` để tương thích ngược với hành vi Pha 1.
 
-## 1. Cải tiến 1: Giảm tải và kiểm soát quá tải suy luận khuôn mặt (Hiệu năng · V01)
+## 1. Cải tiến 1: Giảm tải và kiểm soát quá tải inference khuôn mặt (Hiệu năng · V01)
 
 ### Hiện trạng và số đo bản gốc
 
@@ -39,8 +39,6 @@ runtime = FaceAnalysis(
 | 4 | 713,55 | 239,40 | −66,45% | 898,51 → 307,24 | 6,95 → 21,91 (+214,99%) | 932.780 → 546.100 (−41,45%) |
 | 8 | 1.198,17 | 467,49 | −60,98% | 1.293,11 → 540,28 | 8,02 → 22,47 (+180,19%) | 1.172.028 → 708.672 (−39,53%) |
 
-Khoảng `min–max` của `p95` tại mức 4 luồng trên PostgreSQL 16 không chồng lấn: bản gốc `[699,39–725,30 ms]` so với bản Pha 2 `[238,99–263,54 ms]`.
-
 **Đối chứng `POST /api/v1/checkins` (`single`) trên SQLite (trung vị qua 3 cặp luân phiên, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
 
 | Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | `p99` trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
@@ -49,8 +47,6 @@ Khoảng `min–max` của `p95` tại mức 4 luồng trên PostgreSQL 16 khôn
 | 2 | 255,29 | 92,24 | −63,87% | 281,91 → 110,10 | 8,82 → 24,46 (+177,52%) | 825.096 → 394.756 (−52,16%) |
 | 4 | 536,22 | 193,55 | −63,90% | 619,89 → 254,32 | 9,70 → 27,18 (+180,31%) | 994.164 → 601.532 (−39,49%) |
 | 8 | 945,82 | 483,68 | −48,86% | 1.130,58 → 935,78 | 10,41 → 27,98 (+168,79%) | 1.197.476 → 709.896 (−40,72%) |
-
-Khoảng `min–max` của `p95` tại mức 4 luồng trên SQLite không chồng lấn: bản gốc `[531,46–556,23 ms]` so với bản Pha 2 `[190,25–213,28 ms]`. Khi đo tách riêng bước xử lý mô hình AI ở mức 1 luồng: thời gian trích xuất vector giảm 70,64% (`159,44 → 46,81 ms`), còn thời gian nạp mô hình lần đầu khi khởi động tăng nhẹ 6,90% (`920,19 → 983,66 ms`) và chỉ chạy một lần lúc bật server.
 
 **Kiểm chứng Inference Bulkhead dưới tải hỗn hợp trên PostgreSQL 16 (8 luồng `POST` + 4 luồng `GET` trong 20 giây, `max_concurrent=2, wait_ms=1000`, [bulkhead-summary.json](benchmark/phase2/kaggle-pg16-4414d43/bulkhead-summary.json)):**
 
@@ -75,13 +71,12 @@ Nhóm triển khai đồng bộ 3 lớp tối ưu:
 2. **Cache ma trận vector trong RAM:** Lưu sẵn ma trận vector đã chuẩn hóa trong bộ nhớ ([app/domain/entities.py](../app/domain/entities.py#L38-L43), [app/services/check_in_service.py](../app/services/check_in_service.py#L45-L64)). Mỗi lượt điểm danh kiểm tra dấu vân tay tập hồ sơ (số lượng, `max(id)`, `sum(id)`, `max(created_at)`) rồi tính thẳng điểm tương đồng nếu trùng, và tự hủy cache khi thêm/xóa hồ sơ hoặc xóa tài khoản ([user_repository.py](../app/repositories/user_repository.py#L43)).
 3. **Composite Index trên bảng hồ sơ:** Bổ sung chỉ mục tổng hợp `(model_name, embedding_dim, id, created_at)` tại [app/models/face_profile.py](../app/models/face_profile.py#L19-L22) và migration [0003_add_face_profile_candidate_index.py](../alembic/versions/0003_add_face_profile_candidate_index.py).
 
-Cơ chế tự hủy cache (kể cả khi SQLite tái sử dụng khóa chính sau khi xóa), việc dùng covering index và độ khớp tuyệt đối với bản không cache đã đạt **5/5 test** tại [tests/api/test_gallery_cache.py](../tests/api/test_gallery_cache.py).
 
 ### Kết quả đo sau cải tiến
 
 **Điểm danh toàn luồng với 1.000 hồ sơ trên PostgreSQL 16 (`POST /api/v1/checkins`, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-4414d43/ab-pg-comparison.csv)):**
 
-| Kịch bản (1.000 hồ sơ · PG16) | Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | `p99` trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
+| Kịch bản | Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | `p99` trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Tập hỗn hợp (`mixed`) | 1 | 280,01 | 68,03 | −75,70% | 293,14 → 74,37 | 4,36 → 15,58 (+256,99%) | 602.668 → 305.772 (−49,26%) |
 | Tập hỗn hợp (`mixed`) | 4 | 946,76 | 256,91 | −72,86% | 985,96 → 310,46 | 5,17 → 21,33 (+312,63%) | 1.009.888 → 533.316 (−47,19%) |
@@ -99,16 +94,6 @@ Khoảng `p95` tại `pure c=4` trên PostgreSQL 16 không chồng lấn (`[1.04
 | Điểm danh toàn luồng · 1.000 hồ sơ hỗn hợp (HTTP, req/s) | 4 | 750,35 | 195,09 | −74,00% | 7,28 → 27,30 (+275,08%) |
 | Điểm danh toàn luồng · 1.000 hồ sơ cùng mô hình (HTTP, req/s) | 4 | 796,38 | 219,05 | −72,49% | 6,59 → 26,71 (+305,07%) |
 
-**Kiểm chứng `EXPLAIN (ANALYZE, BUFFERS)` truy vấn dấu vân tay trên PostgreSQL 16 (1.000 hồ sơ sau `VACUUM ANALYZE`, [explain-summary.json](benchmark/phase2/kaggle-pg16-4414d43/explain-summary.json)):**
-
-| Fixture | Phiên bản | Kiểu quét | Shared Hit / Read | Execution Time (ms) | Số dòng khớp |
-|---|---|---|---:|---:|---:|
-| `pure` | `base_0002` | `Seq Scan` | 11 / 0 | 0,356 | 1.000 |
-| `pure` | `phase2_head` | `Seq Scan` | 11 / 0 | 0,248 | 1.000 |
-| `mixed` | `base_0002` | `Seq Scan` | 11 / 0 | 0,198 | 500 |
-| `mixed` | `phase2_head` | `Seq Scan` | 11 / 0 | 0,215 | 500 |
-
-Trên PostgreSQL 16, cột `embedding` nhị phân được lưu ngoài dòng bằng cơ chế TOAST nên bảng chính 1.000 dòng chỉ chiếm 11 trang bộ nhớ (`88 KiB`). Với độ chọn lọc 50–100%, bộ tối ưu hóa truy vấn PG16 chọn `Seq Scan` (`0,215–0,248 ms`) vì rẻ hơn duyệt B-tree, trong khi chỉ mục `ix_face_profiles_model_dim_id` vẫn sẵn sàng khi số lượng hồ sơ tăng lớn hơn hoặc truy vấn có độ chọn lọc cao hơn.
 
 ## 3. Cải tiến 3: Chống ghi dở dữ liệu khi phát sinh lỗi (Toàn vẹn dữ liệu · V03)
 
@@ -136,7 +121,7 @@ Toàn bộ 50/50 lượt trên bản sau cải tiến đều đạt chuẩn toà
 
 ### Hiện trạng
 
-Ở bản gốc, `POST /api/v1/checkins` mở công khai không có cơ chế xác thực thiết bị điểm danh hay giới hạn tần suất gọi, dễ bị gửi request lặp dồn dập làm cạn CPU suy luận.
+Ở bản gốc, `POST /api/v1/checkins` mở công khai không có cơ chế xác thực thiết bị điểm danh hay giới hạn tần suất gọi, dễ bị gửi request lặp dồn dập.
 
 ### Cách xử lý
 
