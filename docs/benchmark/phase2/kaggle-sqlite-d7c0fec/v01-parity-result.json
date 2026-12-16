@@ -1,0 +1,26 @@
+{
+  "model_name": "buffalo_s",
+  "embedding_dim": 512,
+  "dtype": "float32",
+  "full_modules": [
+    "detection",
+    "genderage",
+    "landmark_2d_106",
+    "landmark_3d_68",
+    "recognition"
+  ],
+  "pruned_modules": [
+    "detection",
+    "recognition"
+  ],
+  "cosine_similarity": 1.0,
+  "l2_diff": 0.0,
+  "max_abs_diff": 0.0,
+  "allclose_1e_6": true,
+  "exact_bit_equal": true,
+  "insightface_version": "2.0",
+  "onnxruntime_version": "1.23.2",
+  "numpy_version": "2.2.6",
+  "commit_sha": "d7c0fec1b290ac1a3ea4dc6d48250348d7a849d7",
+  "pytest_exit_code": 0
+}
