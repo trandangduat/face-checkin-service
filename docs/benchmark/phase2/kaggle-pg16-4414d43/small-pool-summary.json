@@ -1,0 +1,123 @@
+{
+  "pg_version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "fixture": "history",
+  "db_pool_size": 2,
+  "db_max_overflow": 0,
+  "db_pool_timeout_seconds": 5,
+  "arms": {
+    "base": {
+      "elapsed_seconds": 20.539649670000017,
+      "post_concurrency": 6,
+      "get_concurrency": 4,
+      "post": {
+        "total": 133,
+        "status_201_count": 133,
+        "status_201_valid_count": 133,
+        "status_503_count": 0,
+        "timeout_count": 0,
+        "other_error_count": 0,
+        "p50_201_ms": 918.5942530000375,
+        "p95_201_ms": 1152.780417999793,
+        "p99_201_ms": 1196.9671200001812,
+        "p95_503_ms": null,
+        "goodput_201_rps": 6.475280841535399,
+        "total_rps": 6.475280841535399,
+        "rejection_503_rate_pct": 0.0,
+        "statuses": {
+          "201": 133
+        }
+      },
+      "get": {
+        "total": 616,
+        "status_200_count": 616,
+        "valid_200_count": 616,
+        "error_count": 0,
+        "http_5xx_count": 0,
+        "timeout_count": 0,
+        "p50_ms": 125.58504099979473,
+        "p95_ms": 198.76171700002487,
+        "p99_ms": 230.95240200018452,
+        "p50_200_ms": 125.58504099979473,
+        "p95_200_ms": 198.76171700002487,
+        "p99_200_ms": 230.95240200018452,
+        "rps": 29.99077442395343,
+        "goodput_200_rps": 29.99077442395343,
+        "statuses": {
+          "200": 616
+        }
+      },
+      "cpu_system": 99.48867786705624,
+      "cpu_process": 370.79494504408285,
+      "rss_kib": 794916,
+      "app_sha": "247db09d98f4cedcc9ad22fdbd112ba328324aa9",
+      "pool_enforcement": "sqlalchemy_wrapper_for_base",
+      "lazy_embedder": {
+        "status": 200,
+        "get_embedder_calls": 1,
+        "embedder_initialized_on_get": true,
+        "cold_get_status": 200,
+        "cold_get_ms": 935.798689999956,
+        "rss_before_get_kib": 183100,
+        "rss_after_get_kib": 541048,
+        "ready_embedder_loaded": null
+      }
+    },
+    "phase2": {
+      "elapsed_seconds": 20.132896126999867,
+      "post_concurrency": 6,
+      "get_concurrency": 4,
+      "post": {
+        "total": 380,
+        "status_201_count": 380,
+        "status_201_valid_count": 380,
+        "status_503_count": 0,
+        "timeout_count": 0,
+        "other_error_count": 0,
+        "p50_201_ms": 313.72052699998676,
+        "p95_201_ms": 423.3407149999948,
+        "p99_201_ms": 462.02667199986536,
+        "p95_503_ms": null,
+        "goodput_201_rps": 18.874582057292233,
+        "total_rps": 18.874582057292233,
+        "rejection_503_rate_pct": 0.0,
+        "statuses": {
+          "201": 380
+        }
+      },
+      "get": {
+        "total": 568,
+        "status_200_count": 568,
+        "valid_200_count": 568,
+        "error_count": 0,
+        "http_5xx_count": 0,
+        "timeout_count": 0,
+        "p50_ms": 140.7612400000744,
+        "p95_ms": 208.83266100008768,
+        "p99_ms": 253.06459399985215,
+        "p50_200_ms": 140.7612400000744,
+        "p95_200_ms": 208.83266100008768,
+        "p99_200_ms": 253.06459399985215,
+        "rps": 28.212533180373654,
+        "goodput_200_rps": 28.212533180373654,
+        "statuses": {
+          "200": 568
+        }
+      },
+      "cpu_system": 98.90451885970373,
+      "cpu_process": 361.99452763067677,
+      "rss_kib": 618536,
+      "app_sha": "4414d431e023c968dcdbecc17af7b4de2d4d7049",
+      "pool_enforcement": "native_settings",
+      "lazy_embedder": {
+        "status": 200,
+        "get_embedder_calls": 0,
+        "embedder_initialized_on_get": false,
+        "cold_get_status": 200,
+        "cold_get_ms": 16.45400500001415,
+        "rss_before_get_kib": 187072,
+        "rss_after_get_kib": 206288,
+        "ready_embedder_loaded": false
+      }
+    }
+  }
+}

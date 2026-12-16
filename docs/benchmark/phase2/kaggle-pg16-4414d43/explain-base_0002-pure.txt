@@ -1,0 +1,7 @@
+Aggregate  (cost=36.00..36.01 rows=1 width=56) (actual time=0.335..0.335 rows=1 loops=1)
+  Buffers: shared hit=11
+  ->  Seq Scan on face_profiles  (cost=0.00..26.00 rows=1000 width=16) (actual time=0.008..0.211 rows=1000 loops=1)
+        Filter: (((model_name)::text = 'buffalo_s'::text) AND (embedding_dim = '512'::smallint))
+        Buffers: shared hit=11
+Planning Time: 0.088 ms
+Execution Time: 0.356 ms

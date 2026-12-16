@@ -1,0 +1,85 @@
+{
+  "expected": 60,
+  "actual": 60,
+  "audit_actual": 65,
+  "audit_expected": 65,
+  "warmup_ok": 5,
+  "warmup_expected": 5,
+  "statuses": {
+    "201": 60
+  },
+  "passed": true,
+  "errors": 0,
+  "timeouts": 0,
+  "http_errors": 0,
+  "body_errors": 0,
+  "p50_ms": 177.74841000004926,
+  "p95_ms": 238.9853710000125,
+  "p99_ms": 309.8645679999663,
+  "cpu_system": 97.3491773308958,
+  "cpu_process": 370.95542747198795,
+  "rss_kib": 563072,
+  "rps": 21.906835531400105,
+  "success_rps": 21.906835531400105,
+  "elapsed_seconds": 2.738871157999938,
+  "measured_at": 1797958036.6543748,
+  "app": "4414d431e023c968dcdbecc17af7b4de2d4d7049",
+  "runner": "4414d431e023c968dcdbecc17af7b4de2d4d7049",
+  "database_backend": "postgresql",
+  "database_url_redacted": "postgresql://bench:***@127.0.0.1:5432/p2pg_run_e1_single_c4_r1",
+  "image": "aba1717aac26285814d6649c821399674407f5164dc5dbba6417df5fbee6d299",
+  "scenario": "E1",
+  "fixture": "single",
+  "concurrency": 4,
+  "round": 1,
+  "session": "ec4f1f216a504fcea01427d44877e9e0",
+  "workers": 1,
+  "client_python": "3.12.3",
+  "os": "Linux-6.18.67+-x86_64-with-glibc2.39",
+  "cpu_count": 4,
+  "threads": {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "OMP_WAIT_POLICY": null
+  },
+  "feature_flags": {
+    "REQUIRE_DEVICE_KEY": "false",
+    "RATE_LIMIT_ENABLED": "false",
+    "INFERENCE_BULKHEAD_ENABLED": "false"
+  },
+  "machine": {
+    "python": "3.12.3",
+    "packages": {
+      "numpy": "2.2.6",
+      "insightface": "2.0",
+      "onnxruntime": "1.23.2",
+      "uvicorn": "0.53.0",
+      "psycopg": "3.3.5",
+      "sqlalchemy": "2.0.54"
+    },
+    "model_sha256": {
+      "1k3d68.onnx": "df5c06b8a0c12e422b2ed8947b8869faa4105387f199c477af038aa01f9a45cc",
+      "2d106det.onnx": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf",
+      "det_500m.onnx": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a",
+      "genderage.onnx": "4fde69b1c810857b88c64a335084f1c3fe8f01246c9a191b48c7bb756d6652fb",
+      "w600k_mbf.onnx": "9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f"
+    },
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "cpu_count": 4,
+    "affinity": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "quota": "400000 100000",
+    "ram": "32869168 kB",
+    "available_providers": [
+      "AzureExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "pg_version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+    "os": "Linux-6.18.67+-x86_64-with-glibc2.39"
+  }
+}

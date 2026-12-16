@@ -1,0 +1,137 @@
+{
+  "actors": {
+    "valid_device": {
+      "total": 10,
+      "expected_status": 201,
+      "expected_count": 10,
+      "expected_rate_pct": 100.0,
+      "status_200_count": 0,
+      "status_201_count": 10,
+      "status_401_count": 0,
+      "status_401_rate_pct": 0.0,
+      "status_429_count": 0,
+      "status_429_rate_pct": 0.0,
+      "p50_ms": 443.5604149998653,
+      "p95_ms": 734.3273159999626,
+      "p99_ms": 734.3273159999626,
+      "p95_expected_ms": 734.3273159999626,
+      "statuses": {
+        "201": 10
+      }
+    },
+    "revoked_device": {
+      "total": 20,
+      "expected_status": 401,
+      "expected_count": 20,
+      "expected_rate_pct": 100.0,
+      "status_200_count": 0,
+      "status_201_count": 0,
+      "status_401_count": 20,
+      "status_401_rate_pct": 100.0,
+      "status_429_count": 0,
+      "status_429_rate_pct": 0.0,
+      "p50_ms": 9.692760000007183,
+      "p95_ms": 11.500898000122106,
+      "p99_ms": 13.022849999970276,
+      "p95_expected_ms": 11.500898000122106,
+      "statuses": {
+        "401": 20
+      }
+    },
+    "missing_key": {
+      "total": 10,
+      "expected_status": 401,
+      "expected_count": 10,
+      "expected_rate_pct": 100.0,
+      "status_200_count": 0,
+      "status_201_count": 0,
+      "status_401_count": 10,
+      "status_401_rate_pct": 100.0,
+      "status_429_count": 0,
+      "status_429_rate_pct": 0.0,
+      "p50_ms": 4.884076000053028,
+      "p95_ms": 6.808583000065482,
+      "p99_ms": 6.808583000065482,
+      "p95_expected_ms": 6.808583000065482,
+      "statuses": {
+        "401": 10
+      }
+    },
+    "bad_key": {
+      "total": 10,
+      "expected_status": 401,
+      "expected_count": 10,
+      "expected_rate_pct": 100.0,
+      "status_200_count": 0,
+      "status_201_count": 0,
+      "status_401_count": 10,
+      "status_401_rate_pct": 100.0,
+      "status_429_count": 0,
+      "status_429_rate_pct": 0.0,
+      "p50_ms": 9.29873499990208,
+      "p95_ms": 15.054632000101265,
+      "p99_ms": 15.054632000101265,
+      "p95_expected_ms": 15.054632000101265,
+      "statuses": {
+        "401": 10
+      }
+    },
+    "spam_device": {
+      "total": 300,
+      "expected_status": 429,
+      "expected_count": 290,
+      "expected_rate_pct": 96.66666666666667,
+      "status_200_count": 0,
+      "status_201_count": 10,
+      "status_401_count": 0,
+      "status_401_rate_pct": 0.0,
+      "status_429_count": 290,
+      "status_429_rate_pct": 96.66666666666667,
+      "p50_ms": 74.84554300003765,
+      "p95_ms": 191.29161400019257,
+      "p99_ms": 659.6178520001104,
+      "p95_expected_ms": 171.9731089999641,
+      "statuses": {
+        "201": 10,
+        "429": 290
+      }
+    },
+    "legit_reader": {
+      "total": 100,
+      "expected_status": 200,
+      "expected_count": 100,
+      "expected_rate_pct": 100.0,
+      "status_200_count": 100,
+      "status_201_count": 0,
+      "status_401_count": 0,
+      "status_401_rate_pct": 0.0,
+      "status_429_count": 0,
+      "status_429_rate_pct": 0.0,
+      "p50_ms": 155.88687900003606,
+      "p95_ms": 274.2442660000961,
+      "p99_ms": 396.3925799998833,
+      "p95_expected_ms": 274.2442660000961,
+      "statuses": {
+        "200": 100
+      }
+    }
+  },
+  "checks": {
+    "valid_device_zero_429": true,
+    "revoked_device_100pct_401": true,
+    "missing_key_100pct_401": true,
+    "bad_key_100pct_401": true,
+    "spam_device_gt_95pct_429": true,
+    "legit_reader_100pct_200": true
+  },
+  "all_passed": true,
+  "app_sha": "4414d431e023c968dcdbecc17af7b4de2d4d7049",
+  "pg_version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "feature_flags": {
+    "REQUIRE_DEVICE_KEY": "true",
+    "RATE_LIMIT_ENABLED": "true",
+    "RATE_LIMIT_REQUESTS": "10",
+    "RATE_LIMIT_WINDOW_SECONDS": "60",
+    "INFERENCE_BULKHEAD_ENABLED": "false"
+  }
+}

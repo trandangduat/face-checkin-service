@@ -1,0 +1,78 @@
+{
+  "pg_version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "query": "SELECT count(id), coalesce(max(id), 0), coalesce(sum(id), 0), max(created_at) FROM face_profiles WHERE model_name = %s AND embedding_dim = %s",
+  "cases": [
+    {
+      "fixture": "pure",
+      "arm": "base_0002",
+      "app_sha": "247db09d98f4cedcc9ad22fdbd112ba328324aa9",
+      "model_name": "buffalo_s",
+      "embedding_dim": 512,
+      "raw_plan_file": "explain-base_0002-pure.txt",
+      "metrics": {
+        "scan_type": "Seq Scan",
+        "index_name": null,
+        "heap_fetches": null,
+        "shared_hit_blocks": 11,
+        "shared_read_blocks": 0,
+        "planning_time_ms": 0.088,
+        "execution_time_ms": 0.356,
+        "actual_rows": 1000
+      }
+    },
+    {
+      "fixture": "pure",
+      "arm": "phase2_head",
+      "app_sha": "4414d431e023c968dcdbecc17af7b4de2d4d7049",
+      "model_name": "buffalo_s",
+      "embedding_dim": 512,
+      "raw_plan_file": "explain-phase2_head-pure.txt",
+      "metrics": {
+        "scan_type": "Seq Scan",
+        "index_name": null,
+        "heap_fetches": null,
+        "shared_hit_blocks": 11,
+        "shared_read_blocks": 0,
+        "planning_time_ms": 0.076,
+        "execution_time_ms": 0.248,
+        "actual_rows": 1000
+      }
+    },
+    {
+      "fixture": "mixed",
+      "arm": "base_0002",
+      "app_sha": "247db09d98f4cedcc9ad22fdbd112ba328324aa9",
+      "model_name": "buffalo_s",
+      "embedding_dim": 512,
+      "raw_plan_file": "explain-base_0002-mixed.txt",
+      "metrics": {
+        "scan_type": "Seq Scan",
+        "index_name": null,
+        "heap_fetches": null,
+        "shared_hit_blocks": 11,
+        "shared_read_blocks": 0,
+        "planning_time_ms": 0.085,
+        "execution_time_ms": 0.198,
+        "actual_rows": 500
+      }
+    },
+    {
+      "fixture": "mixed",
+      "arm": "phase2_head",
+      "app_sha": "4414d431e023c968dcdbecc17af7b4de2d4d7049",
+      "model_name": "buffalo_s",
+      "embedding_dim": 512,
+      "raw_plan_file": "explain-phase2_head-mixed.txt",
+      "metrics": {
+        "scan_type": "Seq Scan",
+        "index_name": null,
+        "heap_fetches": null,
+        "shared_hit_blocks": 11,
+        "shared_read_blocks": 0,
+        "planning_time_ms": 0.102,
+        "execution_time_ms": 0.215,
+        "actual_rows": 500
+      }
+    }
+  ]
+}

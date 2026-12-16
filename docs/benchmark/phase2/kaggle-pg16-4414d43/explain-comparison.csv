@@ -1,0 +1,5 @@
+fixture,arm,scan_type,index_name,heap_fetches,shared_hit_blocks,shared_read_blocks,planning_time_ms,execution_time_ms,actual_rows
+pure,base_0002,Seq Scan,,,11,0,0.088,0.356,1000
+pure,phase2_head,Seq Scan,,,11,0,0.076,0.248,1000
+mixed,base_0002,Seq Scan,,,11,0,0.085,0.198,500
+mixed,phase2_head,Seq Scan,,,11,0,0.102,0.215,500
