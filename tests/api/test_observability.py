@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import io
 import json
 import logging
 import time
@@ -19,6 +20,7 @@ from app.api.health import create_health_router
 from app.api.observability import (
     MAX_REQUEST_ID_LENGTH,
     ObservabilityMiddleware,
+    configure_access_logger,
     get_current_request_id,
     record_stage_metric,
     sanitize_request_id,
@@ -204,6 +206,63 @@ def test_observability_middleware_resets_context_after_exception(caplog) -> None
     assert err_payload["status"] == 500
     assert ok_payload["request_id"] == "ok-req-2"
     assert ok_payload["status"] == 200
+
+
+def test_observability_middleware_emits_json_under_default_uvicorn_logging() -> None:
+    """Verify access logs emit even when root logger is at WARNING with no handlers."""
+    sim_logger = logging.getLogger("app.access.uvicorn_sim_test")
+    sim_logger.handlers.clear()
+    sim_logger.setLevel(logging.NOTSET)
+    sim_logger.propagate = True
+
+    configure_access_logger(sim_logger)
+    configure_access_logger(sim_logger)  # idempotent: must not duplicate handlers
+    assert len(sim_logger.handlers) == 1
+    assert sim_logger.level == logging.INFO
+
+    buffer = io.StringIO()
+    handler = sim_logger.handlers[0]
+    assert isinstance(handler, logging.StreamHandler)
+    handler.setStream(buffer)
+
+    root = logging.getLogger()
+    orig_root_level = root.level
+    orig_root_handlers = list(root.handlers)
+    try:
+        root.setLevel(logging.WARNING)
+        root.handlers = []
+
+        app = FastAPI()
+        app.add_middleware(ObservabilityMiddleware, logger=sim_logger)
+
+        @app.get("/uvicorn-check")
+        async def uvicorn_check() -> dict[str, bool]:
+            record_stage_metric(db_ms=2.5, device_id=9)
+            return {"ok": True}
+
+        async def exercise():
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                return await client.get("/uvicorn-check", headers={"X-Request-Id": "uv-trace-1"})
+
+        response = asyncio.run(exercise())
+        assert response.status_code == 200
+    finally:
+        root.setLevel(orig_root_level)
+        root.handlers = orig_root_handlers
+        sim_logger.handlers.clear()
+
+    lines = [line for line in buffer.getvalue().splitlines() if line.strip()]
+    assert len(lines) == 1
+    payload = json.loads(lines[0])
+    assert payload["request_id"] == "uv-trace-1"
+    assert payload["method"] == "GET"
+    assert payload["path"] == "/uvicorn-check"
+    assert payload["status"] == 200
+    assert payload["db_ms"] == 2.5
+    assert payload["device_id"] == 9
+    assert isinstance(payload["total_ms"], float)
 
 
 def test_health_router_healthy_database() -> None:

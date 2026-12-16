@@ -20,6 +20,21 @@ MAX_REQUEST_ID_LENGTH = 128
 access_logger = logging.getLogger("app.access")
 
 
+def configure_access_logger(logger: logging.Logger | None = None) -> logging.Logger:
+    """Ensure the structured access logger emits INFO JSON lines under default Uvicorn."""
+    target = logger or access_logger
+    if target.level == logging.NOTSET:
+        target.setLevel(logging.INFO)
+    if not target.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        target.addHandler(handler)
+    return target
+
+
+configure_access_logger(access_logger)
+
+
 @dataclass(slots=True)
 class RequestMetrics:
     """Mutable per-request telemetry collected during request handling."""
@@ -129,7 +144,7 @@ class ObservabilityMiddleware:
 
     def __init__(self, app: ASGIApp, *, logger: logging.Logger | None = None) -> None:
         self.app = app
-        self._logger = logger or access_logger
+        self._logger = logger if logger is not None else configure_access_logger(access_logger)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
