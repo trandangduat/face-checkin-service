@@ -34,6 +34,7 @@ def test_ci_runs_and_cleans_compose_on_a_clean_hosted_runner() -> None:
     assert "docker compose build --no-cache" in workflow
     assert "docker compose up -d --wait" in workflow
     assert "select version_num from alembic_version;" in workflow
+    assert '= "0004"' in workflow
     assert "http://127.0.0.1:58005/health" in workflow
     assert "http://127.0.0.1:58005/openapi.json" in workflow
     assert "docker compose down -v --remove-orphans" in workflow

@@ -29,13 +29,14 @@ def migrated_database_url(request, tmp_path, monkeypatch) -> Iterator[str]:
             pytest.fail("PostgreSQL integration tests require a database name containing 'test'")
 
     monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("JWT_SECRET", os.getenv("JWT_SECRET", "integration-test-secret"))
     get_settings.cache_clear()
     command.upgrade(Config("alembic.ini"), "head")
 
     engine = create_engine(database_url)
     try:
         with engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0004"
         yield database_url
     finally:
         engine.dispose()

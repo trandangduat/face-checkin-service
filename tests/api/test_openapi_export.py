@@ -17,6 +17,8 @@ def test_exported_openapi_documents_every_handover_endpoint() -> None:
     assert document["info"]["title"] == "Face Check-in Service"
     assert set(document["paths"]) == {
         "/health",
+        "/health/live",
+        "/health/ready",
         "/api/v1/auth/login",
         "/api/v1/auth/me",
         "/api/v1/users",
@@ -25,8 +27,13 @@ def test_exported_openapi_documents_every_handover_endpoint() -> None:
         "/api/v1/face-profiles/{profile_id}",
         "/api/v1/checkins",
         "/api/v1/checkins/{record_id}",
+        "/api/v1/devices",
+        "/api/v1/devices/{device_id}/revoke",
     }
     assert "OAuth2PasswordBearer" in document["components"]["securitySchemes"]
-    # The check-in endpoint stays public; the history read stays protected.
+    # The check-in endpoint stays public; history reads and device admin routes stay protected.
     assert "security" not in document["paths"]["/api/v1/checkins"]["post"]
     assert document["paths"]["/api/v1/checkins"]["get"]["security"]
+    assert document["paths"]["/api/v1/devices"]["post"]["security"]
+    assert document["paths"]["/api/v1/devices"]["get"]["security"]
+    assert document["paths"]["/api/v1/devices/{device_id}/revoke"]["post"]["security"]

@@ -121,7 +121,7 @@ jobs:
         run: |
           curl --fail --silent --show-error http://127.0.0.1:58005/health
           curl --fail --silent --show-error http://127.0.0.1:58005/openapi.json > /dev/null
-          test "$(docker compose exec -T postgres psql -U ci_clean -d facecheckin_ci_clean_test -Atc 'select version_num from alembic_version;')" = "0003"
+          test "$(docker compose exec -T postgres psql -U ci_clean -d facecheckin_ci_clean_test -Atc 'select version_num from alembic_version;')" = "0004"
           docker compose exec -T app python -c "from app.api.deps import get_engine; assert get_engine().dialect.name == 'postgresql'"
 
       - name: Show Compose diagnostics on failure

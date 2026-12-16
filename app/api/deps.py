@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 from typing import Annotated
 
@@ -8,6 +9,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.authentication import AuthenticatedUser
+from app.api.rate_limit import TokenBucketRateLimiter
 from app.core.config import get_settings
 from app.core.security import Argon2PasswordHasher
 from app.domain import NoFaceDetected, UnmatchedFace
@@ -18,22 +20,38 @@ from app.domain.errors import (
     PermissionDenied,
 )
 from app.domain.ports import FaceEmbedder, PasswordHasher
-from app.ml import InsightFaceEmbedder
+from app.ml import BoundedFaceEmbedder, InsightFaceEmbedder
 from app.repositories import (
     SQLAlchemyCheckInRepository,
+    SQLAlchemyDeviceRepository,
     SQLAlchemyFaceProfileRepository,
     SQLAlchemyUserRepository,
 )
-from app.services import CheckInService, FaceProfileService, UserService
+from app.services import (
+    CheckInReadService,
+    CheckInService,
+    DeviceService,
+    FaceProfileService,
+    UserService,
+)
 
 
 @lru_cache
 def get_engine() -> Engine:
     settings = get_settings()
-    connect_args = (
-        {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
+    if settings.database_url.startswith("sqlite"):
+        return create_engine(
+            settings.database_url,
+            connect_args={"check_same_thread": False},
+            pool_pre_ping=True,
+        )
+    return create_engine(
+        settings.database_url,
+        pool_pre_ping=True,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_timeout=settings.db_pool_timeout_seconds,
     )
-    return create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
 
 
 @lru_cache
@@ -41,7 +59,9 @@ def get_session_factory() -> sessionmaker[Session]:
     return sessionmaker(bind=get_engine(), expire_on_commit=False, autoflush=False)
 
 
-def get_session() -> Iterator[Session]:
+@contextmanager
+def open_check_in_session() -> Iterator[Session]:
+    """Open a DB session using V03 audit-preserving commit and rollback rules."""
     session = get_session_factory()()
 
     try:
@@ -78,15 +98,69 @@ def get_session() -> Iterator[Session]:
         session.close()
 
 
+@contextmanager
+def open_request_session(request: Request) -> Iterator[Session]:
+    """Open a DB session for a request, honoring `get_session` overrides in tests."""
+    session_override = request.app.dependency_overrides.get(get_session)
+    if session_override is None:
+        with open_check_in_session() as session:
+            yield session
+        return
+
+    provided = session_override()
+    if isinstance(provided, Iterator):
+        session = next(provided)
+        try:
+            yield session
+        except BaseException as exc:
+            try:
+                provided.throw(exc)
+            except StopIteration:
+                return
+        else:
+            try:
+                next(provided)
+            except StopIteration:
+                return
+    else:
+        yield provided
+
+
+def get_session() -> Iterator[Session]:
+    with open_check_in_session() as session:
+        yield session
+
+
 @lru_cache
 def get_embedder() -> FaceEmbedder:
     settings = get_settings()
-    return InsightFaceEmbedder(model_name=settings.embedding_model)
+    embedder: FaceEmbedder = InsightFaceEmbedder(model_name=settings.embedding_model)
+    if settings.inference_bulkhead_enabled:
+        return BoundedFaceEmbedder(
+            embedder,
+            max_concurrent=settings.inference_max_concurrent,
+            wait_ms=settings.inference_wait_ms,
+        )
+    return embedder
+
+
+def get_embedder_loaded() -> bool:
+    """Return whether `get_embedder()` has initialized its cached model instance."""
+    return get_embedder.cache_info().currsize > 0
 
 
 @lru_cache
 def get_password_hasher() -> PasswordHasher:
     return Argon2PasswordHasher()
+
+
+@lru_cache
+def get_rate_limiter() -> TokenBucketRateLimiter:
+    settings = get_settings()
+    return TokenBucketRateLimiter(
+        max_requests=settings.rate_limit_requests,
+        window_seconds=settings.rate_limit_window_seconds,
+    )
 
 
 SessionDependency = Annotated[Session, Depends(get_session)]
@@ -113,17 +187,35 @@ def get_check_in_service(
     session: SessionDependency,
     embedder: EmbedderDependency,
 ) -> CheckInService:
+    check_ins = SQLAlchemyCheckInRepository(session)
     return CheckInService(
-        SQLAlchemyCheckInRepository(session),
+        check_ins,
         SQLAlchemyFaceProfileRepository(session),
         embedder,
         threshold=get_settings().similarity_threshold,
+        resolve_full_name=check_ins.get_user_full_name,
     )
+
+
+def get_check_in_read_service(request: Request) -> Iterator[CheckInReadService]:
+    """Provide check-in history operations without initializing `FaceEmbedder`."""
+    override = request.app.dependency_overrides.get(get_check_in_service)
+    if override is not None:
+        yield override()
+        return
+    with open_request_session(request) as session:
+        yield CheckInReadService(SQLAlchemyCheckInRepository(session))
+
+
+def get_device_service(session: SessionDependency) -> DeviceService:
+    return DeviceService(SQLAlchemyDeviceRepository(session))
 
 
 UserServiceDependency = Annotated[UserService, Depends(get_user_service)]
 FaceProfileServiceDependency = Annotated[FaceProfileService, Depends(get_face_profile_service)]
 CheckInServiceDependency = Annotated[CheckInService, Depends(get_check_in_service)]
+CheckInReadServiceDependency = Annotated[CheckInReadService, Depends(get_check_in_read_service)]
+DeviceServiceDependency = Annotated[DeviceService, Depends(get_device_service)]
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 TokenDependency = Annotated[str, Depends(oauth2_scheme)]

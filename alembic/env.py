@@ -9,7 +9,7 @@ from app.models import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Settings lấy URL từ biến môi trường hoặc .env, thay cho giá trị trong alembic.ini.
 # ConfigParser dùng % để nội suy; escape tại đây để giữ nguyên URL khi đọc lại.

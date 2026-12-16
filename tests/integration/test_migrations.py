@@ -22,12 +22,14 @@ def test_initial_migration_upgrade_downgrade_upgrade(tmp_path, monkeypatch, file
     assert set(inspect(engine).get_table_names()) == {
         "alembic_version",
         "check_in_records",
+        "devices",
         "face_profiles",
         "users",
     }
     assert "ix_face_profiles_model_dim_id" in {
         idx["name"] for idx in inspect(engine).get_indexes("face_profiles")
     }
+    assert "ix_devices_key_hash" in {idx["name"] for idx in inspect(engine).get_indexes("devices")}
 
     command.downgrade(config, "base")
     assert inspect(engine).get_table_names() == ["alembic_version"]

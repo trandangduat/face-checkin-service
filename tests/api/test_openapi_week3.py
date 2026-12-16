@@ -30,7 +30,11 @@ def test_swagger_ui_and_week3_openapi_operations_are_available(monkeypatch) -> N
         "/api/v1/face-profiles/{profile_id}",
         "/api/v1/checkins",
         "/api/v1/checkins/{record_id}",
+        "/api/v1/devices",
+        "/api/v1/devices/{device_id}/revoke",
         "/health",
+        "/health/live",
+        "/health/ready",
     }
     assert set(schema["paths"]["/api/v1/users"]) == {"get", "post"}
     assert set(schema["paths"]["/api/v1/users/{user_id}"]) == {"delete", "get"}

@@ -976,10 +976,18 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
     export_audit_report(report)
 
     # 1. Kiểm tra mỗi trường hợp có đúng 10 request.
+    # Sau V05, POST /checkins kiểm tra ảnh hợp lệ trước khi mở Session DB nên
+    # invalid_image không mở Session nào (0 rollback, 0 close, 0 ghi DB).
     for case_name, result in results.items():
         assert sum(result["http_counts"].values()) == 10, case_name
 
         assert len(result["requests"]) == 10, case_name
+
+        if case_name == "invalid_image":
+            assert result["audit_delta_total"] == 0
+            assert result["dirty_user_delta_total"] == 0
+            assert result["session_closed_count"] == 0
+            continue
 
         # Một request có thể gọi Session.close() nhiều lần.
         assert result["session_closed_count"] >= 10, case_name
@@ -1017,7 +1025,6 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
             "system_error_after_flush",
             "flush_failure",
             "commit_failure",
-            "invalid_image",
         )
 
         for case_name in rollback_cases:
