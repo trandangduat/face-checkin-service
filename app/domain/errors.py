@@ -85,3 +85,27 @@ class InferenceOverloaded(DomainError):
             raise ValueError("retry_after must be non-negative")
         super().__init__(message)
         self.retry_after = retry_after
+
+
+class DeviceNotFound(DomainError):
+    """device id not found"""
+
+
+class DeviceUnauthorized(DomainError):
+    def __init__(self, message: str = "Invalid or revoked device API key") -> None:
+        super().__init__(message)
+
+
+class DeviceAlreadyRevoked(DomainError):
+    """device already revoked"""
+
+
+class RateLimitExceeded(DomainError):
+    def __init__(
+        self,
+        message: str = "Rate limit exceeded",
+        *,
+        retry_after: int = 1,
+    ) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after

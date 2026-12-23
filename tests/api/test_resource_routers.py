@@ -7,7 +7,6 @@ import numpy as np
 from app.api.deps import (
     get_check_in_read_service,
     get_current_user,
-    get_embedder,
     get_face_profile_service,
     get_user_service,
 )
@@ -145,8 +144,8 @@ def test_resource_routers_expose_validated_crud_without_biometric_leaks(monkeypa
             check_ins.check_in(image_bytes)
             return np.array([1.0, 0.0], dtype=np.float32)
 
-    app.dependency_overrides[get_embedder] = EmbedderStub
-    monkeypatch.setattr(check_ins_router, "open_check_in_session", lambda: nullcontext())
+    monkeypatch.setattr(check_ins_router, "get_embedder", EmbedderStub)
+    monkeypatch.setattr(check_ins_router, "open_db_session", lambda: nullcontext())
     monkeypatch.setattr(
         CheckInService,
         "match_and_record",

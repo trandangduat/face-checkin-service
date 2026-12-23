@@ -399,7 +399,10 @@ def machine_info(args):
 def probe(args):
     from sqlalchemy.orm import Session
 
-    from app.api.deps import get_check_in_service, get_embedder, get_engine
+    from app.api.deps import get_embedder, get_engine
+    from app.core.config import get_settings
+    from app.repositories import SQLAlchemyCheckInRepository, SQLAlchemyFaceProfileRepository
+    from app.services import CheckInService
 
     with closing(sqlite3.connect(args.db)) as db:
         raw, model = db.execute(
@@ -438,7 +441,12 @@ def probe(args):
     rows = []
     scores = []
     with Session(get_engine()) as session:
-        service = get_check_in_service(session, CachedEmbedding())
+        service = CheckInService(
+            SQLAlchemyCheckInRepository(session),
+            SQLAlchemyFaceProfileRepository(session),
+            CachedEmbedding(),
+            threshold=get_settings().similarity_threshold,
+        )
         service._check_ins = Capture()
         for i in range(65):
             start = time.perf_counter()

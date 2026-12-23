@@ -1,4 +1,4 @@
-"""Per-request telemetry storage and pure ASGI observability middleware."""
+"""request metrics and json access log middleware"""
 
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ access_logger = logging.getLogger("app.access")
 
 
 def configure_access_logger(logger: logging.Logger | None = None) -> logging.Logger:
-    """Ensure the structured access logger emits INFO JSON lines under default Uvicorn."""
     target = logger or access_logger
     if target.level == logging.NOTSET:
         target.setLevel(logging.INFO)
@@ -37,8 +36,6 @@ configure_access_logger(access_logger)
 
 @dataclass(slots=True)
 class RequestMetrics:
-    """Mutable per-request telemetry collected during request handling."""
-
     request_id: str
     embed_ms: float | None = None
     match_ms: float | None = None
@@ -72,7 +69,6 @@ def record_stage_metric(
     device_id: int | None = None,
     bulkhead_rejected: bool | None = None,
 ) -> None:
-    """Save timing/state fields for the active request; no-op outside middleware."""
     metrics = _request_metrics.get()
     if metrics is None:
         return
@@ -91,7 +87,6 @@ def record_stage_metric(
 
 
 def sanitize_request_id(raw: str | None) -> str:
-    """Keep printable ASCII up to 128 chars, otherwise fall back to a UUID4 hex."""
     if not raw:
         return uuid4().hex
     cleaned = "".join(ch for ch in raw.strip() if 0x21 <= ord(ch) <= 0x7E)
@@ -138,8 +133,6 @@ def _build_access_log_payload(
 
 
 class ObservabilityMiddleware:
-    """Attach X-Request-Id and emit one JSON access log line per HTTP request."""
-
     def __init__(self, app: ASGIApp, *, logger: logging.Logger | None = None) -> None:
         self.app = app
         self._logger = logger if logger is not None else configure_access_logger(access_logger)

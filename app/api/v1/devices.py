@@ -5,7 +5,6 @@ from fastapi import APIRouter, Path, status
 from app.api.deps import (
     AdminUserDependency,
     DeviceServiceDependency,
-    get_device_service,  # noqa: F401 - re-exported for test overrides
 )
 from app.schemas.device import DeviceCreateRequest, DeviceCreateResponse, DeviceResponse
 

@@ -3,15 +3,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.domain.device import (
-    Device,
+from app.domain.entities import Device, Role, User
+from app.domain.errors import (
     DeviceAlreadyRevoked,
     DeviceNotFound,
-    DeviceRepository,
     DeviceUnauthorized,
+    PermissionDenied,
 )
-from app.domain.entities import Role, User
-from app.domain.errors import PermissionDenied
+from app.domain.ports import DeviceRepository
 from app.services.device_service import (
     DeviceService,
     generate_device_key,

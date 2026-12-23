@@ -13,7 +13,6 @@ from app.api import authentication
 from app.api.deps import (
     AdminUserDependency,
     CurrentUserDependency,
-    get_embedder,
     get_engine,
     get_session_factory,
 )
@@ -166,7 +165,9 @@ def test_anonymous_public_routes_do_not_authenticate_or_query_users(authenticate
     def unmatched_match(self, query_embedding, *, model_name, no_face_message=None):
         raise UnmatchedFace(0.2, record_id=7)
 
-    app.dependency_overrides[get_embedder] = StubEmbedder
+    from app.api.v1 import check_ins as check_ins_router
+
+    monkeypatch.setattr(check_ins_router, "get_embedder", StubEmbedder)
     monkeypatch.setattr(CheckInService, "match_and_record", unmatched_match)
 
     async def exercise():

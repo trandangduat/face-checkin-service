@@ -1,4 +1,4 @@
-"""Health, liveness, and readiness probe endpoints."""
+"""health, live, and ready endpoints"""
 
 from __future__ import annotations
 
@@ -38,7 +38,6 @@ def create_health_router(
     ready_timeout_seconds: float = 2.0,
     embedder_loaded_provider: Callable[[], bool] | None = None,
 ) -> APIRouter:
-    """Create the system health router with backward-compatible, live, and ready probes."""
     if ready_timeout_seconds <= 0:
         raise ValueError("ready_timeout_seconds must be positive")
 

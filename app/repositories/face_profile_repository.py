@@ -105,7 +105,7 @@ class SQLAlchemyFaceProfileRepository(FaceProfileRepository):
             )
             return None
 
-        # Fingerprint syncs across processes; explicit invalidation covers SQLite rowid reuse.
+        # db fingerprint cache key
         fingerprint = (int(count), int(max_id), int(sum_id), max_created_at)
         cache_key = (model_name, embedding_dim)
         engine = bind.engine if isinstance(bind, Connection) else bind
@@ -156,7 +156,7 @@ class SQLAlchemyFaceProfileRepository(FaceProfileRepository):
             embeddings=matrix,
         )
 
-        # Only cache when rows match the fingerprint count (guards cross-statement snapshot drift).
+        # only cache when row count matches fingerprint
         if len(rows) == int(count):
             with _CACHE_LOCK:
                 engine_cache = _GALLERY_CACHE.setdefault(engine, {})

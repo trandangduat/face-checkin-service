@@ -23,6 +23,7 @@ from app.api.deps import (
     get_session,
     get_session_factory,
 )
+from app.api.v1 import check_ins as check_ins_router
 from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.domain import FaceEmbedder, InvalidImage, NoFaceDetected, Role, UnmatchedFace
@@ -216,10 +217,17 @@ def _user_exists(email: str) -> bool:
         return user_id is not None
 
 
-def test_no_face_returns_422_and_commits_one_audit_record(audit_app):
+def _set_embedder(app, monkeypatch, factory) -> None:
+    app.dependency_overrides[get_embedder] = factory
+    monkeypatch.setattr(check_ins_router, "get_embedder", factory)
+
+
+def test_no_face_returns_422_and_commits_one_audit_record(audit_app, monkeypatch):
     """Ảnh không có mặt: API trả 422 nhưng audit phải được commit."""
-    audit_app.dependency_overrides[get_embedder] = lambda: FakeEmbedder(
-        error=NoFaceDetected("No face in uploaded image")
+    _set_embedder(
+        audit_app,
+        monkeypatch,
+        lambda: FakeEmbedder(error=NoFaceDetected("No face in uploaded image")),
     )
 
     with TestClient(audit_app) as client:
@@ -237,9 +245,9 @@ def test_no_face_returns_422_and_commits_one_audit_record(audit_app):
     assert rows[0]["user_id"] is None
 
 
-def test_unmatched_returns_404_and_commits_one_audit_record(audit_app):
+def test_unmatched_returns_404_and_commits_one_audit_record(audit_app, monkeypatch):
     """Không có profile khớp: API trả 404 nhưng audit vẫn phải được commit."""
-    audit_app.dependency_overrides[get_embedder] = lambda: _make_embedder_result()
+    _set_embedder(audit_app, monkeypatch, lambda: _make_embedder_result())
     # Không seed FaceProfileORM: service sẽ đi vào nhánh unmatched.
 
     with TestClient(audit_app) as client:
@@ -258,9 +266,9 @@ def test_unmatched_returns_404_and_commits_one_audit_record(audit_app):
     assert rows[0]["matched_face_profile_id"] is None
 
 
-def test_success_returns_201_and_commits_one_audit_record(audit_app):
+def test_success_returns_201_and_commits_one_audit_record(audit_app, monkeypatch):
     """Vector khớp profile: API trả 201 và lưu một audit success."""
-    audit_app.dependency_overrides[get_embedder] = lambda: _make_embedder_result()
+    _set_embedder(audit_app, monkeypatch, lambda: _make_embedder_result())
     user_id = _create_user()
     profile_id = _create_face_profile(user_id)
 
@@ -282,10 +290,12 @@ def test_success_returns_201_and_commits_one_audit_record(audit_app):
     assert rows[0]["matched_face_profile_id"] == profile_id
 
 
-def test_register_face_without_face_returns_422_and_creates_no_audit(audit_app):
+def test_register_face_without_face_returns_422_and_creates_no_audit(audit_app, monkeypatch):
     """Đăng ký profile không phát hiện mặt: không được tạo check-in audit."""
-    audit_app.dependency_overrides[get_embedder] = lambda: FakeEmbedder(
-        error=NoFaceDetected("No face in registration image")
+    _set_embedder(
+        audit_app,
+        monkeypatch,
+        lambda: FakeEmbedder(error=NoFaceDetected("No face in registration image")),
     )
     user_id = _create_user(email="register-user@example.com")
     token = _create_user_token(user_id)
@@ -302,9 +312,10 @@ def test_register_face_without_face_returns_422_and_creates_no_audit(audit_app):
 
 def test_invalid_image_returns_400_without_writes_and_next_checkin_succeeds(
     audit_app,
+    monkeypatch,
 ):
     """Ảnh rỗng trả 400, không tạo audit/dữ liệu mới và request sau vẫn chạy."""
-    audit_app.dependency_overrides[get_embedder] = lambda: _make_embedder_result()
+    _set_embedder(audit_app, monkeypatch, lambda: _make_embedder_result())
 
     user_id = _create_user(email="invalid-image-followup@example.com")
     _create_face_profile(user_id)
@@ -837,8 +848,12 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
 
     with TestClient(audit_app, raise_server_exceptions=False) as client:
         # 1. Đăng ký khuôn mặt không có mặt: 422, không tạo audit/hồ sơ.
-        audit_app.dependency_overrides[get_embedder] = lambda: FakeEmbedder(
-            error=NoFaceDetected("phase2 benchmark: no face during registration")
+        _set_embedder(
+            audit_app,
+            monkeypatch,
+            lambda: FakeEmbedder(
+                error=NoFaceDetected("phase2 benchmark: no face during registration")
+            ),
         )
         profile_before = _count_rows(FaceProfileORM)
         results["face_profile_registration_no_face"] = _run_ten_request_case(
@@ -853,8 +868,10 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
         )
 
         # 2. Không có khuôn mặt với record_id thật: mỗi request thêm một dòng audit.
-        audit_app.dependency_overrides[get_embedder] = lambda: FakeEmbedder(
-            error=NoFaceDetected("phase2 benchmark: no face")
+        _set_embedder(
+            audit_app,
+            monkeypatch,
+            lambda: FakeEmbedder(error=NoFaceDetected("phase2 benchmark: no face")),
         )
         results["no_face_with_record_id"] = _run_ten_request_case(
             name="no_face_with_record_id",
@@ -865,7 +882,7 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
         )
 
         # 3. Không khớp khuôn mặt với record_id thật (vector trực giao với hồ sơ).
-        audit_app.dependency_overrides[get_embedder] = lambda: _make_embedder_result([0.0, 1.0])
+        _set_embedder(audit_app, monkeypatch, lambda: _make_embedder_result([0.0, 1.0]))
         results["unmatched_with_record_id"] = _run_ten_request_case(
             name="unmatched_with_record_id",
             client=client,
@@ -875,7 +892,7 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
         )
 
         # 4. Check-in thành công: mỗi request độc lập tạo một bản ghi audit.
-        audit_app.dependency_overrides[get_embedder] = lambda: _make_embedder_result([1.0, 0.0])
+        _set_embedder(audit_app, monkeypatch, lambda: _make_embedder_result([1.0, 0.0]))
         results["success"] = _run_ten_request_case(
             name="success",
             client=client,
@@ -885,7 +902,7 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
         )
 
         # 5. InvalidImage: ảnh rỗng trả 400, rollback và request tiếp theo vẫn chạy.
-        audit_app.dependency_overrides[get_embedder] = lambda: _make_embedder_result([1.0, 0.0])
+        _set_embedder(audit_app, monkeypatch, lambda: _make_embedder_result([1.0, 0.0]))
 
         results["invalid_image"] = _run_ten_request_case(
             name="invalid_image",
@@ -938,7 +955,7 @@ def test_phase2_audit_benchmark_report(audit_app, monkeypatch):
         ]
 
         for case_name, expected_status, fail_flush, fail_commit in rollback_cases:
-            audit_app.dependency_overrides[get_embedder] = lambda: _make_embedder_result([1.0, 0.0])
+            _set_embedder(audit_app, monkeypatch, lambda: _make_embedder_result([1.0, 0.0]))
             results[case_name] = _run_ten_request_case(
                 name=case_name,
                 client=client,

@@ -76,6 +76,7 @@ async def _exercise_api(database_url: str) -> dict[str, object]:
     profile_id: int | None = None
     check_in_ids: list[int] = []
     admin_headers: dict[str, str] = {}
+    patcher = None
     try:
         with get_session_factory()() as session:
             admin = UserService(
@@ -89,12 +90,18 @@ async def _exercise_api(database_url: str) -> dict[str, object]:
             )
             session.commit()
         admin_id = admin.id
+        from unittest.mock import patch
+
+        from app.api.v1 import check_ins as check_ins_router
+
         app = create_app()
         app.dependency_overrides[get_embedder] = lambda: embedder
         transport = ASGITransport(app=app)
         email = f"week4-user-{uuid4().hex}@example.com"
         face_bytes = _real_face_image()
 
+        patcher = patch.object(check_ins_router, "get_embedder", return_value=embedder)
+        patcher.start()
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             try:
                 admin_login = await client.post(
@@ -244,6 +251,8 @@ async def _exercise_api(database_url: str) -> dict[str, object]:
             if admin_id is not None:
                 users.delete(admin_id)
             session.commit()
+        if patcher is not None:
+            patcher.stop()
 
 
 def run_verification(database_url: str) -> dict[str, object]:

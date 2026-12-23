@@ -51,3 +51,14 @@ class CheckInRecord:
     similarity_score: float | None
     threshold: float
     status: CheckInStatus
+
+
+@dataclass(frozen=True, slots=True)
+class Device:
+    id: int | None
+    name: str
+    key_prefix: str
+    key_hash: str
+    is_active: bool
+    created_at: datetime
+    revoked_at: datetime | None

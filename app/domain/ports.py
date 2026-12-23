@@ -4,7 +4,7 @@ from datetime import datetime
 import numpy as np
 
 from app.domain.embeddings import normalize_embedding
-from app.domain.entities import CandidateMatrix, CheckInRecord, FaceProfile, User
+from app.domain.entities import CandidateMatrix, CheckInRecord, Device, FaceProfile, User
 
 
 class UserRepository(ABC):
@@ -123,3 +123,25 @@ class PasswordHasher(ABC):
     @abstractmethod
     def verify(self, password: str, password_hash: str) -> bool:
         """Return whether a password matches a stored representation."""
+
+
+class DeviceRepository(ABC):
+    @abstractmethod
+    def add(self, device: Device) -> Device:
+        """save a new device"""
+
+    @abstractmethod
+    def get(self, device_id: int) -> Device | None:
+        """get device by id"""
+
+    @abstractmethod
+    def get_by_key_hash(self, key_hash: str) -> Device | None:
+        """get device by key hash"""
+
+    @abstractmethod
+    def list_all(self) -> list[Device]:
+        """list devices by id"""
+
+    @abstractmethod
+    def revoke(self, device_id: int, revoked_at: datetime) -> Device | None:
+        """mark active device revoked"""

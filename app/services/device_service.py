@@ -3,14 +3,13 @@ import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from app.domain.device import (
-    Device,
+from app.domain.entities import Device, User
+from app.domain.errors import (
     DeviceAlreadyRevoked,
     DeviceNotFound,
-    DeviceRepository,
     DeviceUnauthorized,
 )
-from app.domain.entities import User
+from app.domain.ports import DeviceRepository
 from app.services.authorization import require_admin
 
 _KEY_PREFIX_TAG = "fck_"
@@ -22,7 +21,6 @@ def hash_device_key(raw_key: str) -> str:
 
 
 def generate_device_key() -> tuple[str, str, str]:
-    """Return (raw_key, key_prefix, key_hash); only store prefix and hash."""
     raw_key = f"{_KEY_PREFIX_TAG}{secrets.token_urlsafe(32)}"
     return raw_key, raw_key[:_KEY_DISPLAY_LENGTH], hash_device_key(raw_key)
 

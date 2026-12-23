@@ -28,7 +28,6 @@ from app.repositories import (
 )
 from app.services import (
     CheckInReadService,
-    CheckInService,
     DeviceService,
     FaceProfileService,
     UserService,
@@ -67,8 +66,8 @@ def _safe_commit(session: Session) -> None:
 
 
 @contextmanager
-def open_check_in_session() -> Iterator[Session]:
-    """Open a DB session; commit failed check-ins only when an audit row exists."""
+def open_db_session() -> Iterator[Session]:
+    """open db session, keep audit rows on NoFaceDetected/UnmatchedFace"""
     session = get_session_factory()()
     try:
         yield session
@@ -88,7 +87,7 @@ def open_check_in_session() -> Iterator[Session]:
 
 
 def get_session() -> Iterator[Session]:
-    with open_check_in_session() as session:
+    with open_db_session() as session:
         yield session
 
 
@@ -106,7 +105,6 @@ def get_embedder() -> FaceEmbedder:
 
 
 def get_embedder_loaded() -> bool:
-    """Return whether `get_embedder()` has initialized its cached model instance."""
     return get_embedder.cache_info().currsize > 0
 
 
@@ -144,20 +142,8 @@ def get_face_profile_service(
     )
 
 
-def get_check_in_service(
-    session: SessionDependency,
-    embedder: EmbedderDependency,
-) -> CheckInService:
-    return CheckInService(
-        SQLAlchemyCheckInRepository(session),
-        SQLAlchemyFaceProfileRepository(session),
-        embedder,
-        threshold=get_settings().similarity_threshold,
-    )
-
-
 def get_check_in_read_service(session: SessionDependency) -> CheckInReadService:
-    """Read check-in history without loading FaceEmbedder."""
+    """read check-in history without loading embedder"""
     return CheckInReadService(SQLAlchemyCheckInRepository(session))
 
 

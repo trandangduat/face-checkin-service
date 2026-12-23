@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from alembic import command
 from app.core.config import get_settings
-from app.domain.device import Device
+from app.domain.entities import Device
 from app.models.device import DeviceORM
 from app.repositories.device_repository import SQLAlchemyDeviceRepository
 from app.services.device_service import hash_device_key

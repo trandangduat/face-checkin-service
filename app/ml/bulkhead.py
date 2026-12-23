@@ -7,11 +7,7 @@ from app.domain.ports import FaceEmbedder
 
 
 class BoundedFaceEmbedder(FaceEmbedder):
-    """Cap concurrent CPU face embeddings with a BoundedSemaphore.
-
-    If all slots stay busy past `wait_ms`, fail fast with `InferenceOverloaded`
-    so heavy POST /checkins bursts don't starve GET endpoints.
-    """
+    """limit concurrent embed calls with a semaphore, fail with 503 on timeout"""
 
     def __init__(
         self,

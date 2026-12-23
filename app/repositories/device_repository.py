@@ -3,7 +3,8 @@ from datetime import datetime
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.domain.device import Device, DeviceRepository
+from app.domain.entities import Device
+from app.domain.ports import DeviceRepository
 from app.models.device import DeviceORM
 from app.repositories.mappers import _utc
 
@@ -54,7 +55,7 @@ class SQLAlchemyDeviceRepository(DeviceRepository):
         return [device_to_domain(row) for row in rows]
 
     def revoke(self, device_id: int, revoked_at: datetime) -> Device | None:
-        # Atomic guard avoids double-revoke races when two requests run concurrently.
+        # atomic update avoids double revoke
         result = self._session.execute(
             update(DeviceORM)
             .where(DeviceORM.id == device_id, DeviceORM.is_active.is_(True))

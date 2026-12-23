@@ -69,6 +69,9 @@ def test_sqlite_login_shared_auth_and_rbac_end_to_end(tmp_path, monkeypatch) -> 
 
     app = create_app()
     app.dependency_overrides[get_embedder] = DeterministicEmbedder
+    from app.api.v1 import check_ins as check_ins_router
+
+    monkeypatch.setattr(check_ins_router, "get_embedder", DeterministicEmbedder)
 
     async def exercise_api() -> dict[str, object]:
         from httpx2 import ASGITransport, AsyncClient

@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import deps
+from app.api.v1 import check_ins as check_ins_router
 from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.domain import FaceEmbedder, NoFaceDetected, Role
@@ -175,6 +176,7 @@ def test_v05_history_routes_never_load_embedder_and_post_detaches_db_during_embe
         return stub
 
     app.dependency_overrides[deps.get_embedder] = counting_embedder
+    monkeypatch.setattr(check_ins_router, "get_embedder", counting_embedder)
 
     with TestClient(app) as client:
         headers = _bearer_headers(admin_id, Role.ADMIN)
@@ -229,7 +231,7 @@ def test_v01b_bulkhead_returns_503_with_retry_after_and_logs_rejection(
             return np.array([1.0, 0.0], dtype=np.float32)
 
     bounded = BoundedFaceEmbedder(BlockingInner(), max_concurrent=1, wait_ms=20, retry_after=2)
-    app.dependency_overrides[deps.get_embedder] = lambda: bounded
+    monkeypatch.setattr(check_ins_router, "get_embedder", lambda: bounded)
 
     with (
         caplog.at_level(logging.INFO, logger="app.access"),
@@ -274,7 +276,7 @@ def test_v04_device_lifecycle_auth_and_rate_limiting(tmp_path, monkeypatch) -> N
     admin_id = _seed_user(email="sec-admin@example.com", role="admin", full_name="Sec Admin")
     user_id = _seed_user(email="kiosk-user@example.com", role="user", full_name="Kiosk User")
     _seed_profile(user_id, [1.0, 0.0])
-    app.dependency_overrides[deps.get_embedder] = lambda: _StubEmbedder([1.0, 0.0])
+    monkeypatch.setattr(check_ins_router, "get_embedder", lambda: _StubEmbedder([1.0, 0.0]))
 
     admin_headers = _bearer_headers(admin_id, Role.ADMIN)
     user_headers = _bearer_headers(user_id, Role.USER)
@@ -360,7 +362,7 @@ def test_v06_health_probes_and_request_id_header(tmp_path, monkeypatch, caplog) 
     app = _build_app(tmp_path, monkeypatch)
     user_id = _seed_user(email="cache-metric@example.com", full_name="Cache Metric User")
     _seed_profile(user_id, [1.0, 0.0])
-    app.dependency_overrides[deps.get_embedder] = lambda: _StubEmbedder([1.0, 0.0])
+    monkeypatch.setattr(check_ins_router, "get_embedder", lambda: _StubEmbedder([1.0, 0.0]))
 
     with caplog.at_level(logging.INFO, logger="app.access"), TestClient(app) as client:
         live = client.get("/health/live", headers={"X-Request-Id": "req-round2-001"})
@@ -410,8 +412,10 @@ def test_v03_regression_no_face_unmatched_audit_and_unexpected_error_rollback(
 
     with TestClient(app, raise_server_exceptions=False) as client:
         # NoFaceDetected -> 422 + 1 persisted audit row.
-        app.dependency_overrides[deps.get_embedder] = lambda: _StubEmbedder(
-            error=NoFaceDetected("No face detected")
+        monkeypatch.setattr(
+            check_ins_router,
+            "get_embedder",
+            lambda: _StubEmbedder(error=NoFaceDetected("No face detected")),
         )
         no_face_resp = client.post(
             "/api/v1/checkins",
@@ -421,7 +425,7 @@ def test_v03_regression_no_face_unmatched_audit_and_unexpected_error_rollback(
         assert isinstance(no_face_resp.json()["record_id"], int)
 
         # UnmatchedFace -> 404 + 1 persisted audit row.
-        app.dependency_overrides[deps.get_embedder] = lambda: _StubEmbedder([0.0, 1.0])
+        monkeypatch.setattr(check_ins_router, "get_embedder", lambda: _StubEmbedder([0.0, 1.0]))
         unmatched_resp = client.post(
             "/api/v1/checkins",
             files={"image": ("face.png", _valid_png_bytes(), "image/png")},
@@ -430,7 +434,7 @@ def test_v03_regression_no_face_unmatched_audit_and_unexpected_error_rollback(
         assert isinstance(unmatched_resp.json()["record_id"], int)
 
         # Unexpected runtime error during DB phase -> 500 and rollback (no 3rd audit row).
-        app.dependency_overrides[deps.get_embedder] = lambda: _StubEmbedder([1.0, 0.0])
+        monkeypatch.setattr(check_ins_router, "get_embedder", lambda: _StubEmbedder([1.0, 0.0]))
         monkeypatch.setattr(
             "app.repositories.check_in_repository.SQLAlchemyCheckInRepository.get_user_full_name",
             lambda self, uid: (_ for _ in ()).throw(RuntimeError("boom after flush")),

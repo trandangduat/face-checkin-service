@@ -15,11 +15,7 @@ class _TokenBucket:
 
 
 class TokenBucketRateLimiter:
-    """In-memory token-bucket rate limiter (per process only).
-
-    If running multiple workers/replicas, enforce limits at the reverse proxy
-    or move state to Redis.
-    """
+    """in-memory token bucket (per process)"""
 
     def __init__(
         self,
@@ -45,7 +41,6 @@ class TokenBucketRateLimiter:
         self._lock = threading.Lock()
 
     def allow(self, key: str) -> tuple[bool, int]:
-        """Return (allowed, retry_after_seconds)."""
         with self._lock:
             now = self._clock()
             bucket = self._buckets.get(key)
@@ -78,7 +73,7 @@ class TokenBucketRateLimiter:
         if len(self._buckets) < self._max_keys:
             return
 
-        # Idle buckets have already refilled to capacity and are safe to drop first.
+        # drop idle buckets first
         idle_keys = [
             existing_key
             for existing_key, existing_bucket in self._buckets.items()

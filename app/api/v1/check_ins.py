@@ -11,14 +11,13 @@ from app.api.deps import (
     CurrentUserDependency,
     get_embedder,
     get_rate_limiter,
-    open_check_in_session,
+    open_db_session,
 )
 from app.api.observability import record_stage_metric
 from app.api.uploads import read_image_upload
 from app.core.config import get_settings
 from app.domain import (
     DeviceUnauthorized,
-    FaceEmbedder,
     InferenceOverloaded,
     NoFaceDetected,
     RateLimitExceeded,
@@ -34,11 +33,6 @@ from app.services import CheckInService, DeviceService
 router = APIRouter(prefix="/checkins", tags=["check-ins"])
 
 
-def _resolve_embedder(request: Request) -> FaceEmbedder:
-    override = request.app.dependency_overrides.get(get_embedder)
-    return override() if override is not None else get_embedder()
-
-
 @router.post("", response_model=CheckInResult, status_code=status.HTTP_201_CREATED)
 def check_in(
     request: Request,
@@ -48,14 +42,14 @@ def check_in(
     settings = get_settings()
     db_ms_total = 0.0
 
-    # kiosk API-key authentication
+    # device key authentication
     device_id: int | None = None
     if settings.require_device_key:
         if not x_device_key or not x_device_key.strip():
             raise DeviceUnauthorized()
         auth_started = time.perf_counter()
         try:
-            with open_check_in_session() as session:
+            with open_db_session() as session:
                 device = DeviceService(SQLAlchemyDeviceRepository(session)).authenticate_device(
                     x_device_key
                 )
@@ -64,7 +58,7 @@ def check_in(
             db_ms_total += (time.perf_counter() - auth_started) * 1000.0
             record_stage_metric(device_id=device_id, db_ms=db_ms_total)
 
-    # rate limiting before image decode or CPU-heavy inference
+    # rate limit
     if settings.rate_limit_enabled:
         client_host = request.client.host if request.client is not None else "unknown"
         rate_key = f"device:{device_id}" if device_id is not None else f"ip:{client_host}"
@@ -74,8 +68,8 @@ def check_in(
 
     payload = read_image_upload(image, max_upload_mb=settings.max_upload_mb)
 
-    # Run face embedding outside any DB session so pooled connections aren't held during AI.
-    embedder = _resolve_embedder(request)
+    # face embedding
+    embedder = get_embedder()
     query_embedding: np.ndarray | None = None
     no_face_message: str | None = None
     embed_started = time.perf_counter()
@@ -91,9 +85,9 @@ def check_in(
         no_face_message = str(exc)
     record_stage_metric(embed_ms=(time.perf_counter() - embed_started) * 1000.0)
 
-    # Open a short DB transaction only for matching, audit insert, and name lookup.
+    # open db session to save record
     db_started = time.perf_counter()
-    with open_check_in_session() as session:
+    with open_db_session() as session:
         check_in_repo = SQLAlchemyCheckInRepository(session)
         profile_repo = SQLAlchemyFaceProfileRepository(session)
         service = CheckInService(

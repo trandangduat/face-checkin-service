@@ -3,15 +3,12 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.domain.device import (
-    DeviceAlreadyRevoked,
-    DeviceNotFound,
-    DeviceUnauthorized,
-    RateLimitExceeded,
-)
 from app.domain.errors import (
     AuthenticationFailed,
     CheckInNotFound,
+    DeviceAlreadyRevoked,
+    DeviceNotFound,
+    DeviceUnauthorized,
     DomainError,
     EmailAlreadyExists,
     FaceEmbeddingFailed,
@@ -23,6 +20,7 @@ from app.domain.errors import (
     MultipleFacesDetected,
     NoFaceDetected,
     PermissionDenied,
+    RateLimitExceeded,
     UnmatchedFace,
     UserNotFound,
 )

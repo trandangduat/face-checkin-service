@@ -1,15 +1,8 @@
-from app.domain.device import (
-    Device,
-    DeviceAlreadyRevoked,
-    DeviceNotFound,
-    DeviceRepository,
-    DeviceUnauthorized,
-    RateLimitExceeded,
-)
 from app.domain.entities import (
     CandidateMatrix,
     CheckInRecord,
     CheckInStatus,
+    Device,
     FaceProfile,
     Role,
     User,
@@ -17,6 +10,9 @@ from app.domain.entities import (
 from app.domain.errors import (
     AuthenticationFailed,
     CheckInNotFound,
+    DeviceAlreadyRevoked,
+    DeviceNotFound,
+    DeviceUnauthorized,
     DomainError,
     EmailAlreadyExists,
     FaceEmbeddingFailed,
@@ -28,11 +24,13 @@ from app.domain.errors import (
     MultipleFacesDetected,
     NoFaceDetected,
     PermissionDenied,
+    RateLimitExceeded,
     UnmatchedFace,
     UserNotFound,
 )
 from app.domain.ports import (
     CheckInRepository,
+    DeviceRepository,
     FaceEmbedder,
     FaceProfileRepository,
     PasswordHasher,

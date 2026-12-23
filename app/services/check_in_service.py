@@ -11,11 +11,7 @@ from app.domain.ports import CheckInRepository, FaceEmbedder, FaceProfileReposit
 
 
 class CheckInService:
-    """Handle face check-in matching and audit logging.
-
-    Call `check_in()` for the single-step flow, or `embed_image()` then
-    `match_and_record()` to keep CPU inference outside the DB transaction.
-    """
+    """check-in matching and audit logging"""
 
     def __init__(
         self,
@@ -79,7 +75,7 @@ class CheckInService:
         try:
             query, model_name = self.embed_image(image_bytes)
         except NoFaceDetected as exc:
-            # Record NO_FACE audit row before bubbling up the error.
+            # save audit row before raising
             self._raise_no_face(str(exc), cause=exc)
 
         return self.match_and_record(query, model_name=model_name)

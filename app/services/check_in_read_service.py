@@ -7,7 +7,7 @@ from app.services.authorization import require_admin, require_owner_or_admin, sc
 
 
 class CheckInReadService:
-    """History read/delete operations kept separate so GET/DELETE never load FaceEmbedder."""
+    """read/delete history without loading embedder"""
 
     def __init__(self, check_ins: CheckInRepository) -> None:
         self._check_ins = check_ins
