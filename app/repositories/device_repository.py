@@ -1,21 +1,14 @@
-from datetime import UTC, datetime
+from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.domain.device import Device, DeviceRepository
 from app.models.device import DeviceORM
-
-
-def _utc(value: datetime) -> datetime:
-    """Restore UTC timezone information stripped by SQLite."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
+from app.repositories.mappers import _utc
 
 
 def device_to_domain(row: DeviceORM) -> Device:
-    """Map a SQLAlchemy DeviceORM row to an immutable domain Device."""
     return Device(
         id=row.id,
         name=row.name,
@@ -28,7 +21,6 @@ def device_to_domain(row: DeviceORM) -> Device:
 
 
 def device_to_orm(device: Device) -> DeviceORM:
-    """Map a domain Device to a new SQLAlchemy DeviceORM row."""
     return DeviceORM(
         name=device.name,
         key_prefix=device.key_prefix,
@@ -40,8 +32,6 @@ def device_to_orm(device: Device) -> DeviceORM:
 
 
 class SQLAlchemyDeviceRepository(DeviceRepository):
-    """SQLAlchemy adapter implementing the DeviceRepository domain port."""
-
     def __init__(self, session: Session) -> None:
         self._session = session
 
@@ -64,10 +54,13 @@ class SQLAlchemyDeviceRepository(DeviceRepository):
         return [device_to_domain(row) for row in rows]
 
     def revoke(self, device_id: int, revoked_at: datetime) -> Device | None:
-        row = self._session.get(DeviceORM, device_id)
-        if row is None:
+        # Atomic guard avoids double-revoke races when two requests run concurrently.
+        result = self._session.execute(
+            update(DeviceORM)
+            .where(DeviceORM.id == device_id, DeviceORM.is_active.is_(True))
+            .values(is_active=False, revoked_at=_utc(revoked_at))
+        )
+        if result.rowcount == 0:
             return None
-        row.is_active = False
-        row.revoked_at = _utc(revoked_at)
-        self._session.flush()
-        return device_to_domain(row)
+        row = self._session.get(DeviceORM, device_id, populate_existing=True)
+        return device_to_domain(row) if row is not None else None

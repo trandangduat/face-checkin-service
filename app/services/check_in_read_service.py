@@ -7,11 +7,7 @@ from app.services.authorization import require_admin, require_owner_or_admin, sc
 
 
 class CheckInReadService:
-    """Read and administrative history operations for check-in records.
-
-    Separated from `CheckInService` so history endpoints (`GET`/`DELETE /checkins`)
-    have zero dependency on `FaceEmbedder` and never trigger ML model loading.
-    """
+    """History read/delete operations kept separate so GET/DELETE never load FaceEmbedder."""
 
     def __init__(self, check_ins: CheckInRepository) -> None:
         self._check_ins = check_ins

@@ -2,6 +2,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from threading import get_ident
 
+import numpy as np
 import pytest
 from alembic.config import Config
 from fastapi import FastAPI
@@ -12,7 +13,7 @@ from app.api import authentication
 from app.api.deps import (
     AdminUserDependency,
     CurrentUserDependency,
-    get_check_in_service,
+    get_embedder,
     get_engine,
     get_session_factory,
 )
@@ -21,6 +22,7 @@ from app.core.security import create_access_token
 from app.domain import Role, UnmatchedFace, User
 from app.main import create_app
 from app.repositories import SQLAlchemyUserRepository
+from app.services import CheckInService
 
 SECRET = "middleware-test-only-secret-not-used-outside-tests"
 
@@ -155,11 +157,17 @@ def test_anonymous_public_routes_do_not_authenticate_or_query_users(authenticate
     monkeypatch.setattr(authentication, "decode_access_token", unexpected_authentication)
     monkeypatch.setattr(SQLAlchemyUserRepository, "get", unexpected_authentication)
 
-    class UnmatchedCheckIn:
-        def check_in(self, image_bytes):
-            raise UnmatchedFace(0.2, record_id=7)
+    class StubEmbedder:
+        model_name = "stub-model"
 
-    app.dependency_overrides[get_check_in_service] = UnmatchedCheckIn
+        def embed(self, image_bytes):
+            return np.array([1.0, 0.0], dtype=np.float32)
+
+    def unmatched_match(self, query_embedding, *, model_name, no_face_message=None):
+        raise UnmatchedFace(0.2, record_id=7)
+
+    app.dependency_overrides[get_embedder] = StubEmbedder
+    monkeypatch.setattr(CheckInService, "match_and_record", unmatched_match)
 
     async def exercise():
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

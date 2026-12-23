@@ -40,7 +40,7 @@ class InMemoryDeviceRepository(DeviceRepository):
 
     def revoke(self, device_id: int, revoked_at: datetime) -> Device | None:
         existing = self.items.get(device_id)
-        if existing is None:
+        if existing is None or not existing.is_active:
             return None
         updated = replace(existing, is_active=False, revoked_at=revoked_at)
         self.items[device_id] = updated

@@ -674,7 +674,6 @@
         ]
       },
       "post": {
-        "description": "Verify a face photo and persist check-in without holding a DB session during AI.",
         "operationId": "check_in_api_v1_checkins_post",
         "parameters": [
           {

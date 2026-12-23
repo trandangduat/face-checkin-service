@@ -1,19 +1,17 @@
 # Đánh giá và kết quả cải tiến Pha 2
 
-- **Benchmark PostgreSQL 16 (Kaggle CPU · `247db09` vs `4414d43`):** [Face Check-in Phase 2 PG16 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark) · [notebook trong repo](benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) · [số liệu gốc `kaggle-pg16-4414d43`](benchmark/phase2/kaggle-pg16-4414d43/) · script [scripts/phase2_pg_bench.py](../scripts/phase2_pg_bench.py).
-- **Benchmark SQLite (Kaggle CPU · `247db09` vs `d7c0fec`):** [Face Check-in Phase 2 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) · [notebook trong repo](benchmark/phase2/face-checkin-phase2-benchmark.ipynb) · [số liệu gốc `kaggle-sqlite-d7c0fec`](benchmark/phase2/kaggle-sqlite-d7c0fec/) · script [scripts/phase2_bench.py](../scripts/phase2_bench.py).
+- **Benchmark PostgreSQL 16 (Kaggle CPU · 247db09 vs 4414d43):** [Face Check-in Phase 2 PG16 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark) · [notebook trong repo](benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) · [số liệu gốc kaggle-pg16-4414d43](benchmark/phase2/kaggle-pg16-4414d43/) · script [scripts/phase2_pg_bench.py](../scripts/phase2_pg_bench.py).
+- **Benchmark SQLite (Kaggle CPU · 247db09 vs d7c0fec):** [Face Check-in Phase 2 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) · [notebook trong repo](benchmark/phase2/face-checkin-phase2-benchmark.ipynb) · [số liệu gốc kaggle-sqlite-d7c0fec](benchmark/phase2/kaggle-sqlite-d7c0fec/) · script [scripts/phase2_bench.py](../scripts/phase2_bench.py).
 
-Sau khi tiếp nhận mã nguồn từ Pha 1, nhóm đo lại trên cấu hình Kaggle CPU 4 vCPU để xác định các nút thắt thực tế, triển khai 6 cải tiến (`V01`–`V06` theo [đề xuất Pha 2](phase-2-improvements.md)) và đo đối chứng trước/sau trên cùng phần cứng và dữ liệu mẫu. Toàn bộ cờ tính năng mới (`INFERENCE_BULKHEAD_ENABLED`, `REQUIRE_DEVICE_KEY`, `RATE_LIMIT_ENABLED`) đều mặc định `false` để tương thích ngược với hành vi Pha 1.
-
-## 1. Cải tiến 1: Giảm tải và kiểm soát quá tải inference khuôn mặt (Hiệu năng · V01)
+## 1. Giảm tải và kiểm soát quá tải inference khuôn mặt (Hiệu năng)
 
 ### Hiện trạng và số đo bản gốc
 
-Trên bản gốc Pha 1, khi tăng số luồng gọi `POST /api/v1/checkins` từ 1 lên 8 trên máy Kaggle 4 vCPU, CPU nhanh chóng bão hòa và độ trễ tăng mạnh. Trên PostgreSQL 16, `p95` tăng từ 238,12 ms (1 luồng, 4,67 req/s) lên 713,55 ms (4 luồng, 6,95 req/s) và 1.198,17 ms (8 luồng, 8,02 req/s). Trên SQLite, `p95` tăng từ 162,56 ms (1 luồng) lên 536,22 ms (4 luồng) và 945,82 ms (8 luồng). Khi đo tách riêng bước xử lý ảnh ở mức 1 luồng, riêng phần suy luận mô hình AI mất 159,44 ms (`p95`). Ngoài ra, dưới tải hỗn hợp có nhiều request điểm danh đồng thời, suy luận CPU chiếm hết nhân xử lý làm chậm các request đọc lịch sử chạy cùng tiến trình.
+Trên bản gốc Pha 1, khi tăng số luồng gọi `POST /api/v1/checkins` từ 1 lên 8 trên máy Kaggle 4 vCPU, CPU nhanh chóng bão hòa và độ trễ tăng mạnh. Trên PostgreSQL 16, p95 tăng từ 238,12 ms (1 luồng, 4,67 req/s) lên 713,55 ms (4 luồng, 6,95 req/s) và 1.198,17 ms (8 luồng, 8,02 req/s). Trên SQLite, p95 tăng từ 162,56 ms (1 luồng) lên 536,22 ms (4 luồng) và 945,82 ms (8 luồng). Khi đo tách riêng bước xử lý ảnh ở mức 1 luồng, riêng phần suy luận mô hình AI mất 159,44 ms (p95). Ngoài ra, dưới tải hỗn hợp có nhiều request điểm danh đồng thời, suy luận CPU chiếm hết nhân xử lý làm chậm các request đọc lịch sử chạy cùng tiến trình.
 
 ### Giới hạn và cách xử lý
 
-1. **Giới hạn module suy luận InsightFace:** Khi khởi tạo `FaceAnalysis` với gói `buffalo_s`, thư viện mặc định nạp đủ 5 module (`detection`, `recognition`, `landmark_3d_68`, `landmark_2d_106`, `genderage`), trong khi nghiệp vụ điểm danh chỉ cần `detection` và `recognition`. Nhóm giữ nguyên mô hình `buffalo_s`, kích thước đầu vào 640×640 và vector 512 chiều để tương thích hồ sơ cũ, chỉ giới hạn lại 2 module cần thiết ở [app/ml/insightface_embedder.py](../app/ml/insightface_embedder.py#L36-L43):
+1. **Giới hạn module suy luận InsightFace:** Khi khởi tạo `FaceAnalysis` với gói buffalo_s, thư viện mặc định nạp đủ 5 module (detection, recognition, landmark_3d_68, landmark_2d_106, genderage), trong khi nghiệp vụ điểm danh chỉ cần detection và recognition. Nhóm giữ nguyên mô hình buffalo_s, kích thước đầu vào 640×640 và vector 512 chiều để tương thích hồ sơ cũ, chỉ giới hạn lại 2 module cần thiết ở [app/ml/insightface_embedder.py](../app/ml/insightface_embedder.py#L36-L43):
 
 ```python
 runtime = FaceAnalysis(
@@ -24,44 +22,44 @@ runtime = FaceAnalysis(
 )
 ```
 
-Độ tương đương vector đặc trưng giữa cấu hình 2 module (`detection`, `recognition`) và 5 module mặc định trên mô hình thật `buffalo_s` (512 chiều) đã được kiểm chứng trên Kaggle CPU ([notebook đối chiếu V01](https://www.kaggle.com/code/duttrnng/face-check-in-v01-parity-check), [v01-parity-result.json](benchmark/phase2/kaggle-sqlite-d7c0fec/v01-parity-result.json)): đạt **2/2 test** tại [tests/unit/test_v01_embedding_parity.py](../tests/unit/test_v01_embedding_parity.py) với `RUN_REAL_MODEL_TESTS=1`, cho `cosine_similarity = 1,0`, `l2_diff = 0,0`, `max_abs_diff = 0,0` (trùng khớp từng bit).
+Độ tương đương vector đặc trưng giữa cấu hình 2 module (detection, recognition) và 5 module mặc định trên mô hình thật buffalo_s (512 chiều) đã được kiểm chứng trên Kaggle CPU ([notebook đối chiếu](https://www.kaggle.com/code/duttrnng/face-check-in-v01-parity-check), [v01-parity-result.json](benchmark/phase2/kaggle-sqlite-d7c0fec/v01-parity-result.json)): đạt **2/2 test** tại [tests/unit/test_v01_embedding_parity.py](../tests/unit/test_v01_embedding_parity.py) với `RUN_REAL_MODEL_TESTS=1`, cho cosine_similarity = 1,0, l2_diff = 0,0, max_abs_diff = 0,0 (trùng khớp từng bit).
 
-2. **Giới hạn suy luận đồng thời (Inference Bulkhead):** Nhóm bổ sung lớp bọc `BoundedFaceEmbedder` tại [app/ml/bulkhead.py](../app/ml/bulkhead.py) dùng `threading.BoundedSemaphore` (`INFERENCE_MAX_CONCURRENT`, mặc định `2`) kèm thời gian chờ tối đa (`INFERENCE_WAIT_MS`, mặc định `1000` ms) khi bật `INFERENCE_BULKHEAD_ENABLED=true`. Khi vượt ngưỡng, hệ thống trả `503 InferenceOverloaded` kèm header `Retry-After` và ghi `bulkhead_rejected: true` vào log truy cập. Hành vi giới hạn đồng thời, trả `503` + `Retry-After` và giải phóng slot khi phát sinh lỗi đã đạt **6/6 test** tại [tests/unit/test_bulkhead.py](../tests/unit/test_bulkhead.py) và **5/5 test tích hợp API** tại [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py).
+2. **Giới hạn suy luận đồng thời (Inference Bulkhead):** Nhóm bổ sung lớp bọc `BoundedFaceEmbedder` tại [app/ml/bulkhead.py](../app/ml/bulkhead.py) dùng `threading.BoundedSemaphore` (tối đa 2 lượt chạy đồng thời qua `INFERENCE_MAX_CONCURRENT`, chờ tối đa 1000 ms qua `INFERENCE_WAIT_MS`) khi bật `INFERENCE_BULKHEAD_ENABLED=true`. Khi vượt ngưỡng, hệ thống trả lỗi 503 kèm header `Retry-After` và đánh dấu từ chối do quá tải trong log truy cập. Hành vi giới hạn đồng thời, trả 503 kèm `Retry-After` và giải phóng slot khi phát sinh lỗi đã đạt **6/6 test** tại [tests/unit/test_bulkhead.py](../tests/unit/test_bulkhead.py) và **5/5 test tích hợp API** tại [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py).
 
 ### Kết quả đo sau cải tiến
 
-**Đối chứng `POST /api/v1/checkins` (`single`) trên PostgreSQL 16 (trung vị qua 3 cặp luân phiên, `0` lỗi HTTP):**
+**Đối chứng `POST /api/v1/checkins` (1 hồ sơ) trên PostgreSQL 16 (trung vị qua 3 cặp luân phiên, 0 lỗi HTTP, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-4414d43/ab-pg-comparison.csv)):**
 
-| Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | `p99` trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
+| Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 238,12 | 71,10 | −70,14% | 306,99 → 87,67 | 4,67 → 15,47 (+231,04%) | 606.328 → 309.992 (−48,87%) |
 | 2 | 351,36 | 105,70 | −69,92% | 389,92 → 130,96 | 6,65 → 20,81 (+212,87%) | 896.048 → 438.328 (−51,08%) |
 | 4 | 713,55 | 239,40 | −66,45% | 898,51 → 307,24 | 6,95 → 21,91 (+214,99%) | 932.780 → 546.100 (−41,45%) |
 | 8 | 1.198,17 | 467,49 | −60,98% | 1.293,11 → 540,28 | 8,02 → 22,47 (+180,19%) | 1.172.028 → 708.672 (−39,53%) |
 
-**Đối chứng `POST /api/v1/checkins` (`single`) trên SQLite (trung vị qua 3 cặp luân phiên, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
+**Đối chứng `POST /api/v1/checkins` (1 hồ sơ) trên SQLite (trung vị qua 3 cặp luân phiên, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
 
-| Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | `p99` trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
+| Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 162,56 | 64,06 | −60,59% | 185,22 → 79,77 | 6,70 → 16,77 (+150,38%) | 578.332 → 298.480 (−48,39%) |
 | 2 | 255,29 | 92,24 | −63,87% | 281,91 → 110,10 | 8,82 → 24,46 (+177,52%) | 825.096 → 394.756 (−52,16%) |
 | 4 | 536,22 | 193,55 | −63,90% | 619,89 → 254,32 | 9,70 → 27,18 (+180,31%) | 994.164 → 601.532 (−39,49%) |
 | 8 | 945,82 | 483,68 | −48,86% | 1.130,58 → 935,78 | 10,41 → 27,98 (+168,79%) | 1.197.476 → 709.896 (−40,72%) |
 
-**Kiểm chứng Inference Bulkhead dưới tải hỗn hợp trên PostgreSQL 16 (8 luồng `POST` + 4 luồng `GET` trong 20 giây, `max_concurrent=2, wait_ms=1000`, [bulkhead-summary.json](benchmark/phase2/kaggle-pg16-4414d43/bulkhead-summary.json)):**
+**Kiểm chứng Inference Bulkhead dưới tải hỗn hợp trên PostgreSQL 16 (8 luồng POST + 4 luồng GET trong 20 giây, giới hạn 2 lượt, chờ tối đa 1.000 ms, [bulkhead-summary.json](benchmark/phase2/kaggle-pg16-4414d43/bulkhead-summary.json)):**
 
-| Chế độ | `GET` `p95` (ms) | `GET` `p99` (ms) | `GET` Throughput (req/s) | `POST` 201-only `p95` (ms) | `POST` 201-only `p99` (ms) | `POST` 201 Goodput (req/s) | Tỷ lệ `HTTP 503` |
+| Chế độ | GET p95 (ms) | GET p99 (ms) | GET Throughput (req/s) | POST p95 (ms) | POST p99 (ms) | POST Goodput (req/s) | Tỷ lệ 503 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `bulkhead_off` | 294,99 | 350,00 | 21,50 (434 req) | 607,15 | 692,70 | 17,64 (356 req) | 0,00% |
-| `bulkhead_on` | **118,29** (−59,90%) | **163,92** (−53,16%) | **50,87** (+136,57%, 1.034 req) | 736,24 | 830,02 | 12,84 (261 req) | 0,00% |
+| Tắt bulkhead | 294,99 | 350,00 | 21,50 | 607,15 | 692,70 | 17,64 | 0,00% |
+| Bật bulkhead | **118,29** (−59,90%) | **163,92** (−53,16%) | **50,87** (+136,57%) | 736,24 | 830,02 | 12,84 | 0,00% |
 
-Số liệu `POST` trên chỉ tính trên các phản hồi HTTP `201` thành công. Khi bật bulkhead, giới hạn 2 lượt suy luận đồng thời giúp `GET /api/v1/checkins` giảm `p95` 59,90% và tăng throughput +136,57%, đổi lại `POST` xếp hàng chờ slot nên `p95` tăng từ `607,15` lên `736,24 ms` và goodput ghi giảm từ `17,64` xuống `12,84 req/s`; toàn bộ 261 lượt `POST` đều hoàn tất trong cửa sổ chờ `1.000 ms` nên `0%` bị trả `503`.
+Số liệu POST chỉ tính trên các phản hồi HTTP 201 thành công. Khi bật bulkhead, tổng số request GET hoàn tất tăng từ 434 lên 1.034 req (p95 giảm 59,90%, throughput tăng +136,57%), đổi lại POST xếp hàng chờ 2 slot suy luận nên p95 tăng từ 607,15 lên 736,24 ms và số lượt ghi giảm từ 356 xuống 261 req (tất cả đều xong trong cửa sổ chờ 1.000 ms, 0% bị trả 503).
 
-## 2. Cải tiến 2: Tối ưu truy vấn và so khớp hồ sơ khuôn mặt (Khả năng mở rộng · V02)
+## 2. Tối ưu truy vấn và so khớp hồ sơ khuôn mặt (Khả năng mở rộng)
 
 ### Hiện trạng và số đo bản gốc
 
-Ở bản gốc, mỗi lượt điểm danh tải toàn bộ hồ sơ khuôn mặt từ database lên tầng ứng dụng, giải mã hết dữ liệu vector nhị phân, chuẩn hóa lại từng vector rồi mới ghép ma trận so khớp. Trên tập 1.000 hồ sơ, riêng bước đọc và so khớp đã tốn 77,85 ms (`p95`, tập hỗn hợp) và 84,39 ms (`p95`, tập cùng mô hình), đẩy điểm danh 4 luồng lên 1.098,42 ms trên PostgreSQL 16 (4,84 req/s) và 796,38 ms trên SQLite (6,59 req/s).
+Ở bản gốc, mỗi lượt điểm danh tải toàn bộ hồ sơ khuôn mặt từ database lên tầng ứng dụng, giải mã hết dữ liệu vector nhị phân, chuẩn hóa lại từng vector rồi mới ghép ma trận so khớp. Trên tập 1.000 hồ sơ, riêng bước đọc và so khớp đã tốn 77,85 ms (p95, tập hỗn hợp) và 84,39 ms (p95, tập cùng mô hình), đẩy điểm danh 4 luồng lên 1.098,42 ms trên PostgreSQL 16 (4,84 req/s) và 796,38 ms trên SQLite (6,59 req/s).
 
 ### Giới hạn và cách xử lý
 
@@ -74,28 +72,45 @@ Nhóm triển khai đồng bộ 3 lớp tối ưu:
 
 ### Kết quả đo sau cải tiến
 
-**Điểm danh toàn luồng với 1.000 hồ sơ trên PostgreSQL 16 (`POST /api/v1/checkins`, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-4414d43/ab-pg-comparison.csv)):**
+Hai tập dữ liệu 1.000 hồ sơ: mixed gồm 500 hồ sơ cùng mô hình buffalo_s và 500 hồ sơ khác mô hình; pure gồm toàn bộ 1.000 hồ sơ cùng mô hình.
 
-| Kịch bản | Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | `p99` trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
+**Điểm danh toàn luồng trên PostgreSQL 16 (`POST /api/v1/checkins`, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-4414d43/ab-pg-comparison.csv)):**
+
+| Kịch bản | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Tập hỗn hợp (`mixed`) | 1 | 280,01 | 68,03 | −75,70% | 293,14 → 74,37 | 4,36 → 15,58 (+256,99%) | 602.668 → 305.772 (−49,26%) |
-| Tập hỗn hợp (`mixed`) | 4 | 946,76 | 256,91 | −72,86% | 985,96 → 310,46 | 5,17 → 21,33 (+312,63%) | 1.009.888 → 533.316 (−47,19%) |
-| Tập cùng mô hình (`pure`) | 1 | 319,57 | 69,34 | −78,30% | 344,60 → 72,33 | 4,21 → 15,51 (+268,75%) | 596.528 → 305.396 (−48,80%) |
-| Tập cùng mô hình (`pure`) | 4 | 1.098,42 | 240,22 | −78,13% | 1.189,61 → 257,75 | 4,84 → 22,01 (+354,70%) | 980.096 → 537.244 (−45,18%) |
+| mixed | 1 | 280,01 | 68,03 | −75,70% | 293,14 → 74,37 | 4,36 → 15,58 (+256,99%) | 602.668 → 305.772 (−49,26%) |
+| mixed | 4 | 946,76 | 256,91 | −72,86% | 985,96 → 310,46 | 5,17 → 21,33 (+312,63%) | 1.009.888 → 533.316 (−47,19%) |
+| pure | 1 | 319,57 | 69,34 | −78,30% | 344,60 → 72,33 | 4,21 → 15,51 (+268,75%) | 596.528 → 305.396 (−48,80%) |
+| pure | 4 | 1.098,42 | 240,22 | −78,13% | 1.189,61 → 257,75 | 4,84 → 22,01 (+354,70%) | 980.096 → 537.244 (−45,18%) |
 
-Khoảng `p95` tại `pure c=4` trên PostgreSQL 16 không chồng lấn (`[1.042,54–1.155,08 ms]` xuống `[232,58–246,50 ms]`), đạt mức tương đương với khi chỉ có 1 hồ sơ (`239,40 ms`).
+Khoảng p95 tại kịch bản pure 4 luồng trên PostgreSQL 16 không chồng lấn (1.042,54–1.155,08 ms xuống 232,58–246,50 ms), đạt mức tương đương với khi chỉ có 1 hồ sơ (239,40 ms).
 
-**Đo tách bước đọc & so khớp và đối chứng 1.000 hồ sơ trên SQLite ([ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
+**Điểm danh toàn luồng trên SQLite (`POST /api/v1/checkins`, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
 
-| Kịch bản kiểm tra (SQLite) | Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | Throughput / tốc độ trước → sau |
-|---|---:|---:|---:|---:|---:|
-| Đọc & so khớp 1.000 hồ sơ hỗn hợp (in-process, lượt/giây) | 1 | 77,85 | 1,04 | −98,67% | 34,03 → 1.082,54 (+3.080,84%) |
-| Đọc & so khớp 1.000 hồ sơ cùng mô hình (in-process, lượt/giây) | 1 | 84,39 | 1,26 | −98,51% | 27,34 → 873,37 (+3.094,44%) |
-| Điểm danh toàn luồng · 1.000 hồ sơ hỗn hợp (HTTP, req/s) | 4 | 750,35 | 195,09 | −74,00% | 7,28 → 27,30 (+275,08%) |
-| Điểm danh toàn luồng · 1.000 hồ sơ cùng mô hình (HTTP, req/s) | 4 | 796,38 | 219,05 | −72,49% | 6,59 → 26,71 (+305,07%) |
+| Kịch bản | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| mixed | 1 | 214,65 | 63,47 | −70,43% | 228,59 → 65,16 | 6,11 → 16,73 (+173,99%) | 576.720 → 294.640 (−48,91%) |
+| mixed | 4 | 750,35 | 195,09 | −74,00% | 850,76 → 237,99 | 7,28 → 27,30 (+275,08%) | 919.632 → 570.156 (−38,00%) |
+| pure | 1 | 214,17 | 65,89 | −69,24% | 236,88 → 71,69 | 5,91 → 16,67 (+181,78%) | 609.156 → 294.768 (−51,61%) |
+| pure | 4 | 796,38 | 219,05 | −72,49% | 836,34 → 294,89 | 6,59 → 26,71 (+305,07%) | 1.001.640 → 562.372 (−43,85%) |
 
+**Đo tách bước đọc & so khớp trên SQLite (in-process, không nạp mô hình AI, tốc độ tính theo lượt/s, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
 
-## 3. Cải tiến 3: Chống ghi dở dữ liệu khi phát sinh lỗi (Toàn vẹn dữ liệu · V03)
+| Kịch bản | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Tốc độ trước → sau (lượt/s) | RAM Peak trước → sau (KiB) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| mixed | 1 | 77,85 | 1,04 | −98,67% | 79,75 → 1,47 | 34,03 → 1.082,54 (+3.080,84%) | 194.364 → 192.136 (−1,15%) |
+| pure | 1 | 84,39 | 1,26 | −98,51% | 92,12 → 1,77 | 27,34 → 873,37 (+3.094,44%) | 196.132 → 190.720 (−2,76%) |
+
+**Kiểm thử tính đúng đắn của cache (chạy lại trên SQLite tạm qua [tests/api/test_gallery_cache.py](../tests/api/test_gallery_cache.py), đạt 4/4 kịch bản dưới đây):**
+
+| Kịch bản | Cách kiểm tra | Kết quả thực tế |
+|---|---|---|
+| Dùng lại cache và tự hủy khi dữ liệu đổi | Gọi lấy ma trận hai lần liên tiếp rồi lần lượt thêm hồ sơ mới, xóa hồ sơ, xóa người dùng | Đạt — hai lần đầu dùng chung đúng một object trong RAM; thêm mới thì khớp ngay, xóa hồ sơ ném lỗi UnmatchedFace, xóa người dùng trả rỗng |
+| So khớp chính xác và ưu tiên id nhỏ hơn khi bằng điểm | Tạo hai hồ sơ giống hệt nhau, một hồ sơ khác và một hồ sơ sai mô hình | Đạt — bỏ qua hồ sơ khác mô hình, chọn đúng hồ sơ có id nhỏ hơn, điểm tương đồng sai lệch dưới 1e-6 so với tính trực tiếp |
+| Phát hiện dữ liệu vector bị hỏng | Chèn một dòng có khai báo 4 chiều nhưng dữ liệu thực tế chỉ chứa 8 byte (2 số thực) | Đạt — ném đúng lỗi ValueError có thông báo Corrupt embedding |
+| Xử lý việc SQLite cấp lại id sau khi xóa | Xóa hồ sơ id 1 của người dùng A rồi thêm mặt khác cho người dùng B (nhận lại id 1) | Đạt — mặt mới khớp đúng người dùng B tại id 1, mặt cũ của người dùng A bị từ chối |
+
+## 3. Chống ghi dở dữ liệu khi phát sinh lỗi (Toàn vẹn dữ liệu)
 
 ### Hiện trạng và kết quả kiểm chứng bản gốc
 
@@ -107,43 +122,48 @@ Nhóm thu hẹp quy tắc commit trong [app/api/deps.py](../app/api/deps.py): ch
 
 ### Kết quả kiểm chứng sau cải tiến
 
-| Kịch bản kiểm tra (10 lượt mỗi ca) | Bản gốc | Sau cải tiến |
-|---|---|---|
-| Ảnh không có khuôn mặt (HTTP 422) | 10/10 giữ đủ 1 bản ghi lịch sử | 10/10 giữ đủ 1 bản ghi lịch sử |
-| Ảnh không khớp hồ sơ nào (HTTP 404) | 10/10 giữ đủ 1 bản ghi lịch sử | 10/10 giữ đủ 1 bản ghi lịch sử |
-| Ảnh rỗng hoặc hỏng (HTTP 400) | 0/10 ghi dở | 0/10 ghi dở |
-| Lỗi hệ thống sau khi ghi tạm (HTTP 500) | 0/10 ghi dở | 0/10 ghi dở |
-| Lỗi nghiệp vụ giả lập sau khi ghi tạm bản ghi `unmatched` | 10/10 để sót bản ghi dở | 0/10 ghi dở (rollback sạch) |
+Mỗi kịch bản được chạy 10 lượt độc lập (tổng 50 lượt):
 
-Toàn bộ 50/50 lượt trên bản sau cải tiến đều đạt chuẩn toàn vẹn dữ liệu và giữ đủ 20 bản ghi lịch sử thất bại bắt buộc ([log sau cải tiến](benchmark/phase2/kaggle-sqlite-d7c0fec/r1-phase2.log)).
+| Kịch bản kiểm tra | Mã HTTP | Bản gốc | Sau cải tiến |
+|---|---:|---|---|
+| Ảnh không có khuôn mặt | 422 | 10/10 giữ 1 bản ghi | 10/10 giữ 1 bản ghi |
+| Ảnh không khớp hồ sơ nào | 404 | 10/10 giữ 1 bản ghi | 10/10 giữ 1 bản ghi |
+| Ảnh rỗng hoặc hỏng | 400 | 0/10 ghi dở | 0/10 ghi dở |
+| Lỗi hệ thống sau khi ghi tạm | 500 | 0/10 ghi dở | 0/10 ghi dở |
+| Lỗi nghiệp vụ giả lập sau khi ghi tạm unmatched | 422 | 10/10 ghi dở | 0/10 ghi dở |
 
-## 4. Cải tiến 4: Xác thực thiết bị và giới hạn tần suất điểm danh (Bảo mật · V04)
+Toàn bộ 50/50 lượt trên bản sau cải tiến rollback sạch khi gặp lỗi không được phép lưu và giữ đủ 20 bản ghi lịch sử thất bại bắt buộc ([log sau cải tiến](benchmark/phase2/kaggle-sqlite-d7c0fec/r1-phase2.log)).
+
+## 4. Xác thực thiết bị và giới hạn tần suất điểm danh (Bảo mật)
 
 ### Hiện trạng
 
-Ở bản gốc, `POST /api/v1/checkins` mở công khai không có cơ chế xác thực thiết bị điểm danh hay giới hạn tần suất gọi, dễ bị gửi request lặp dồn dập.
+Ở bản gốc, `POST /api/v1/checkins` mở công khai không có cơ chế xác thực thiết bị điểm danh hay giới hạn tần suất gọi, dễ bị kẻ xấu lợi dụng để tấn công máy chủ, giả mạo đánh cắp thông tin.
 
 ### Cách xử lý
 
-- **Quản lý khóa thiết bị điểm danh:** Thêm bảng `devices` qua migration [0004_add_devices_table.py](../alembic/versions/0004_add_devices_table.py) và bộ API quản trị `/api/v1/devices` ([app/api/v1/devices.py](../app/api/v1/devices.py)): Admin tạo thiết bị (trả khóa gốc `api_key` một lần duy nhất, chỉ lưu băm SHA-256 trong DB và đối chiếu bằng `hmac.compare_digest`), liệt kê thiết bị và thu hồi tức thời (`POST /api/v1/devices/{device_id}/revoke`). Khi bật `REQUIRE_DEVICE_KEY=true`, `POST /api/v1/checkins` yêu cầu header `X-Device-Key` hợp lệ; thiếu/rỗng khóa bị từ chối `401 DeviceUnauthorized` ngay trước khi mở phiên DB.
-- **Giới hạn tần suất (Rate Limit):** Bổ sung `TokenBucketRateLimiter` trong RAM ([app/api/rate_limit.py](../app/api/rate_limit.py), LRU giới hạn `10.000` khóa) khi bật `RATE_LIMIT_ENABLED=true`. Kiểm tra hạn mức theo `device:{id}` hoặc `ip:{host}` chạy **trước bước giải mã ảnh và suy luận AI**, trả `429 RateLimitExceeded` kèm header `Retry-After`.
+- Nhóm thêm bảng `devices` qua migration [0004_add_devices_table.py](../alembic/versions/0004_add_devices_table.py) cùng nhóm API quản trị tại [app/api/v1/devices.py](../app/api/v1/devices.py) để Admin cấp, liệt kê và thu hồi khóa thiết bị. Khi tạo mới, hệ thống trả khóa gốc một lần duy nhất, còn trong database chỉ lưu bản băm SHA-256 và đối chiếu bằng `hmac.compare_digest`. Khi bật `REQUIRE_DEVICE_KEY=true`, mọi lượt gọi `POST /api/v1/checkins` phải kèm header `X-Device-Key` hợp lệ; nếu thiếu hoặc rỗng, request bị trả lỗi 401 ngay trước khi mở phiên database.
 
-Toàn bộ vòng đời thiết bị, giới hạn tần suất và migration `0004` đã đạt: **6/6 test** tại [tests/unit/test_device_service.py](../tests/unit/test_device_service.py), **7/7 test** tại [tests/unit/test_rate_limiter.py](../tests/unit/test_rate_limiter.py), **3/3 test** tại [tests/integration/test_device_repository.py](../tests/integration/test_device_repository.py) và bài kiểm thử tích hợp API tại [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py).
+- Song song đó, nhóm bổ sung bộ rate-limit theo thuật toán token bucket trong RAM tại [app/api/rate_limit.py](../app/api/rate_limit.py) (giới hạn LRU 10.000 khóa, bật bằng `RATE_LIMIT_ENABLED=true`). Hạn mức được kiểm tra theo từng thiết bị hoặc địa chỉ IP ngay trước bước giải mã ảnh và suy luận AI; khi vượt ngưỡng, hệ thống trả lỗi 429 kèm header `Retry-After`.
 
-### Kết quả đo trên PostgreSQL 16 (`REQUIRE_DEVICE_KEY=true, RATE_LIMIT=10/60s`)
+Phần vòng đời thiết bị, giới hạn tần suất và migration 0004 đã vượt qua toàn bộ kiểm thử: 6/6 test ở [tests/unit/test_device_service.py](../tests/unit/test_device_service.py), 7/7 test ở [tests/unit/test_rate_limiter.py](../tests/unit/test_rate_limiter.py), 3/3 test ở [tests/integration/test_device_repository.py](../tests/integration/test_device_repository.py) cùng các bài kiểm thử tích hợp API trong [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py).
 
-Số liệu đo 6 tác nhân chạy đồng thời từ [security-summary.json](benchmark/phase2/kaggle-pg16-4414d43/security-summary.json) (`all_passed: true`, 6/6 kịch bản đạt):
+### Kết quả đo trên PostgreSQL 16
 
-| Tác nhân đồng thời | Tổng request | Mã HTTP thực tế | Tỷ lệ `401` | Tỷ lệ `429` | `p95` (ms) | Kết quả |
+Bài đo chạy 6 tác nhân đồng thời với cấu hình bật xác thực thiết bị và hạn mức 10 request mỗi 60 giây ([security-summary.json](benchmark/phase2/kaggle-pg16-4414d43/security-summary.json)), tất cả 6 kịch bản đều đạt:
+
+| Tác nhân | Tổng req | Mã HTTP thực tế | Tỷ lệ 401 | Tỷ lệ 429 | p95 (ms) | Kết quả |
 |---|---:|---|---:|---:|---:|---|
-| `valid_device` (thiết bị hợp lệ) | 10 | `201: 10` | 0,00% | 0,00% | 734,33 | Đạt (`0%` chặn nhầm) |
-| `revoked_device` (đã thu hồi) | 20 | `401: 20` | 100,00% | 0,00% | 11,50 | Đạt (chặn tức thời) |
-| `missing_key` (thiếu `X-Device-Key`) | 10 | `401: 10` | 100,00% | 0,00% | 6,81 | Đạt (từ chối trước DB) |
-| `bad_key` (khóa sai) | 10 | `401: 10` | 100,00% | 0,00% | 15,05 | Đạt |
-| `spam_device` (gửi dồn dập) | 300 | `201: 10, 429: 290` | 0,00% | 96,67% | 191,29 | Đạt (`>95%` bị chặn) |
-| `legit_reader` (`GET /checkins`) | 100 | `200: 100` | 0,00% | 0,00% | 274,24 | Đạt (`100%` thông suốt) |
+| Thiết bị hợp lệ | 10 | 201: 10 | 0,00% | 0,00% | 734,33 | Đạt |
+| Thiết bị đã thu hồi khóa | 20 | 401: 20 | 100,00% | 0,00% | 11,50 | Đạt |
+| Thiếu khóa thiết bị | 10 | 401: 10 | 100,00% | 0,00% | 6,81 | Đạt |
+| Khóa sai | 10 | 401: 10 | 100,00% | 0,00% | 15,05 | Đạt |
+| Thiết bị gửi dồn dập | 300 | 201: 10, 429: 290 | 0,00% | 96,67% | 191,29 | Đạt |
+| Người đọc lịch sử hợp lệ | 100 | 200: 100 | 0,00% | 0,00% | 274,24 | Đạt |
 
-## 5. Cải tiến 5: Tách luồng đọc/ghi và giải phóng kết nối database (Sẵn sàng & tài nguyên · V05)
+Trong bài đo, request từ thiết bị hợp lệ không bị chặn nhầm, khóa thiếu hoặc sai và khóa đã thu hồi đều bị từ chối tức thời (p95 dưới 16 ms), thiết bị gửi dồn dập bị chặn 96,67%, và luồng đọc lịch sử vẫn thông suốt hoàn toàn.
+
+## 5. Tách luồng đọc/ghi và giải phóng kết nối database (Sẵn sàng & tài nguyên)
 
 ### Hiện trạng
 
@@ -152,34 +172,39 @@ Số liệu đo 6 tác nhân chạy đồng thời từ [security-summary.json](
 ### Cách xử lý
 
 - Tạo [app/services/check_in_read_service.py](../app/services/check_in_read_service.py) không phụ thuộc `FaceEmbedder` cho toàn bộ thao tác `GET`/`DELETE /api/v1/checkins`.
-- Tách `POST /api/v1/checkins` ([app/api/v1/check_ins.py](../app/api/v1/check_ins.py)) thành hai pha: bước trích xuất vector (`embed_image`) chạy khi **không giữ DB session**, sau đó mới mở phiên ngắn (`open_check_in_session`) để so khớp, ghi lịch sử và đọc `full_name` trong cùng giao dịch (`match_and_record` + `get_user_full_name`), vẫn bảo toàn quy tắc rollback của `V03`.
-- Cấu hình hóa tham số connection pool SQLAlchemy cho PostgreSQL (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`) tại [app/api/deps.py](../app/api/deps.py).
+- Tách `POST /api/v1/checkins` ([app/api/v1/check_ins.py](../app/api/v1/check_ins.py)) thành hai pha: bước trích xuất vector (`embed_image`) chạy khi **không giữ DB session**, sau đó mới mở phiên ngắn (`open_check_in_session`) để so khớp, ghi lịch sử và đọc `full_name` trong cùng giao dịch (`match_and_record` + `get_user_full_name`), vẫn bảo toàn quy tắc rollback ở mục 3.
 
-### Kết quả đo trên PostgreSQL 16
+### Kết quả đo sau cải tiến
 
-**Tra cứu lịch sử `GET /api/v1/checkins` (`history`, 1.000 request mỗi mức, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-4414d43/ab-pg-comparison.csv)):**
+**Tra cứu lịch sử `GET /api/v1/checkins` trên PostgreSQL 16 (1.000 request mỗi mức, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-4414d43/ab-pg-comparison.csv)):**
 
-| Số luồng | `p95` trước (ms) | `p95` sau (ms) | Thay đổi `p95` | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) | Thay đổi RAM Peak |
+| Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) | Thay đổi RAM Peak |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 11,42 | 11,46 | +0,35% | 101,83 → 102,24 | 549.976 → 206.928 | −62,38% |
 | 2 | 18,48 | 18,80 | +1,78% | 126,71 → 127,22 | 782.764 → 202.332 | −74,15% |
 | 4 | 44,11 | 41,44 | −6,05% | 114,72 → 120,43 | 1.125.492 → 208.348 | −81,49% |
 | 8 | 117,49 | 114,60 | −2,46% | 105,68 → 107,01 | 1.298.300 → 212.428 | −83,64% |
 
-(Trên SQLite, `GET /api/v1/checkins` cũng giữ nguyên độ trễ — `c=4`: `38,99 → 39,12 ms` — và giảm RAM Peak từ `64,51%` đến `85,64%`, xuống `188.236 KiB` ở `c=4` và `189.672 KiB` ở `c=8`.)
+**Tra cứu lịch sử `GET /api/v1/checkins` trên SQLite (1.000 request mỗi mức, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
 
-**Đo Cold `GET` và tải hỗn hợp với Pool nhỏ (`DB_POOL_SIZE=2, DB_MAX_OVERFLOW=0`, 6 `POST` + 4 `GET`, [small-pool-summary.json](benchmark/phase2/kaggle-pg16-4414d43/small-pool-summary.json)):**
+| Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) | Thay đổi RAM Peak |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 6,51 | 6,55 | +0,58% | 163,40 → 168,47 | 526.924 → 187.028 | −64,51% |
+| 2 | 13,15 | 12,66 | −3,72% | 179,07 → 186,20 | 778.820 → 191.988 | −75,35% |
+| 4 | 38,99 | 39,12 | +0,34% | 129,24 → 127,67 | 1.141.468 → 188.236 | −83,51% |
+| 8 | 109,76 | 108,89 | −0,79% | 86,73 → 87,77 | 1.320.496 → 189.672 | −85,64% |
 
-| Hạng mục (`V05`, PostgreSQL 16) | Bản gốc (`247db09`) | Bản Pha 2 (`4414d43`) | Thay đổi |
+**Đo khởi động lạnh `GET /api/v1/checkins` trên PostgreSQL 16 ([small-pool-summary.json](benchmark/phase2/kaggle-pg16-4414d43/small-pool-summary.json)):**
+
+| Chỉ số | Bản gốc (247db09) | Bản Pha 2 (4414d43) | Thay đổi |
 |---|---:|---:|---|
-| `GET /api/v1/checkins` lạnh đầu tiên (`cold_get_ms`) | 935,80 ms | **16,45 ms** | **Giảm 98,24%** |
-| Số lần gọi `get_embedder()` khi chỉ gọi `GET` | 1 lần | **0 lần** (`embedder_loaded=false`) | Không nạp mô hình AI |
-| RAM trước → sau `GET` đầu tiên (`VmRSS`) | 183.100 → 541.048 KiB | 187.072 → **206.288 KiB** | Tiết kiệm ~327 MiB RAM |
-| Tải hỗn hợp pool=2: `POST` 201 `p95` / Goodput | 1.152,78 ms / 6,48 req/s | **423,34 ms / 18,87 req/s** | Giảm 63,28% / **Gấp 2,91×** |
-| Tải hỗn hợp pool=2: `GET` `p95` / Lỗi pool timeout | 198,76 ms / 0 lỗi | 208,83 ms / 0 lỗi | Ổn định, 0 timeout |
-| Tải hỗn hợp pool=2: RAM Peak (`VmRSS`) | 794.916 KiB | **618.536 KiB** | Giảm 22,19% |
+| Độ trễ GET đầu tiên (ms) | 935,80 | **16,45** | −98,24% |
+| Số lần gọi `get_embedder()` | 1 | **0** | Không nạp AI |
+| VmRSS trước → sau GET đầu (KiB) | 183.100 → 541.048 | 187.072 → **206.288** | Tiết kiệm ~327 MiB |
 
-## 6. Cải tiến 6: Quan sát vận hành và kiểm tra sức khỏe dịch vụ (Vận hành · V06)
+Ở bản Pha 2, `/health/ready` ghi nhận embedder_loaded = false sau lượt GET đầu tiên.
+
+## 6. Quan sát vận hành và kiểm tra sức khỏe dịch vụ (Vận hành)
 
 ### Hiện trạng
 
@@ -187,14 +212,17 @@ Số liệu đo 6 tác nhân chạy đồng thời từ [security-summary.json](
 
 ### Cách xử lý
 
-- **Middleware quan sát thuần ASGI ([app/api/observability.py](../app/api/observability.py)):** `ObservabilityMiddleware` đọc hoặc tự sinh `X-Request-Id` đã làm sạch (tối đa 128 ký tự ASCII in được), gắn vào mọi HTTP response header và ghi đúng 1 dòng JSON cấu trúc tới logger `app.access` (tự cấu hình `StreamHandler` mức `INFO` khi chạy Uvicorn mặc định) gồm `request_id`, `method`, `path`, `status`, `total_ms` và các chỉ số công đoạn (`embed_ms`, `match_ms`, `db_ms`, `cache_hit`, `device_id`, `bulkhead_rejected`). Log không ghi request body, `Authorization`, `X-Device-Key`, ảnh hay vector embedding.
-- **Tách probe sức khỏe ([app/api/health.py](../app/api/health.py)):** Giữ `GET /health` (`200 {"status": "ok"}`) tương thích ngược; bổ sung `GET /health/live` (luôn trả `200 {"status": "alive"}`, không chạm DB/model) và `GET /health/ready` (chạy `SELECT 1` với timeout `READY_CHECK_TIMEOUT_SECONDS`, trả `200 ready` hoặc `503 not_ready` kèm `checks.database` và `checks.embedder_loaded`, không rò rỉ chuỗi kết nối hay stack trace).
-- **Kịch bản diễn tập ngắt DB ([scripts/drill_db_outage.py](../scripts/drill_db_outage.py)):** Công cụ CLI tự động đo thời gian phát hiện sự cố (`detection_seconds`) và hồi phục (`recovery_seconds`) khi dừng/khởi động lại container `postgres`, kiểm tra `/health/live` giữ `200` và số lần restart container `app` không đổi; xuất `timeline.csv` và `summary.json`, hỗ trợ `--dry-run`.
+Nhóm thêm middleware quan sát tại [app/api/observability.py](../app/api/observability.py) để đọc hoặc tự sinh mã truy vết `X-Request-Id` gắn vào mọi phản hồi HTTP. Với mỗi request, hệ thống ghi một dòng log JSON tới logger `app.access` gồm mã truy vết, phương thức, đường dẫn, mã trạng thái, tổng thời gian xử lý và thời gian tách theo từng công đoạn (suy luận AI, so khớp, truy vấn database, trạng thái cache, thiết bị và quá tải). Log tuyệt đối không chứa request body, header xác thực, khóa thiết bị, ảnh hay vector đặc trưng.
+
+Ở tầng kiểm tra sức khỏe ([app/api/health.py](../app/api/health.py)), nhóm giữ nguyên `GET /health` để tương thích ngược và tách thêm hai endpoint riêng. `GET /health/live` luôn trả 200 mà không chạm tới database hay mô hình AI, còn `GET /health/ready` chạy câu lệnh kiểm tra kết nối database có giới hạn thời gian và trả 200 hoặc 503 kèm trạng thái đã nạp mô hình hay chưa, không để lộ chuỗi kết nối hay stack trace.
+
+Cuối cùng, nhóm bổ sung script diễn tập ngắt database tại [scripts/drill_db_outage.py](../scripts/drill_db_outage.py). Khi dừng rồi khởi động lại PostgreSQL, script đo thời gian phát hiện sự cố và hồi phục, đồng thời kiểm tra `/health/live` vẫn giữ 200 và container ứng dụng không bị khởi động lại. Script xuất kết quả ra CSV/JSON và hỗ trợ chế độ chạy mô phỏng (`--dry-run`).
 
 ### Kết quả kiểm chứng
 
-- Bộ test [tests/api/test_observability.py](../tests/api/test_observability.py) đạt **14/14 test** (sinh/giữ/làm sạch `X-Request-Id`, định dạng JSON log & ẩn bí mật, phát log dưới cấu hình Uvicorn mặc định, không rò rỉ DSN khi `OperationalError`, timeout `/health/ready`, các chuyển trạng thái của `scripts/drill_db_outage.py` và `--dry-run`).
-- Chạy kiểm thử trực tiếp với Uvicorn cục bộ (`python -m uvicorn app.main:app --port 18082`, migration `0004`, bật `REQUIRE_DEVICE_KEY=true`, `RATE_LIMIT_ENABLED=true`, `INFERENCE_BULKHEAD_ENABLED=true`): `19/19` request xuất đủ 19 dòng JSON cấu trúc hợp lệ (có `request_id`, `db_ms`, `device_id`, `status`, `total_ms`), `0` bí mật bị rò rỉ; `/health`, `/health/live`, `/health/ready` và `X-Request-Id` hoạt động đúng; `scripts/drill_db_outage.py --dry-run` đạt (`passed: true`, `25` mẫu, `detection_seconds: 0,25`, `recovery_seconds: 0,25`).
+Bộ kiểm thử [tests/api/test_observability.py](../tests/api/test_observability.py) đạt 14/14 test, bao phủ việc sinh và làm sạch mã truy vết, định dạng log JSON và ẩn bí mật, xuất log dưới Uvicorn mặc định, không rò rỉ chuỗi kết nối khi lỗi database, timeout của `/health/ready` cũng như các chuyển trạng thái trong script diễn tập.
+
+Khi chạy trực tiếp với Uvicorn cục bộ trên migration 0004 (bật đủ xác thực thiết bị, giới hạn tần suất và bulkhead), cả 19/19 request đều ghi đủ log JSON hợp lệ và không lộ thông tin nhạy cảm; ba endpoint health cùng header `X-Request-Id` hoạt động đúng. Chế độ mô phỏng của [scripts/drill_db_outage.py](../scripts/drill_db_outage.py) cũng vượt qua kiểm tra với 25 mẫu, thời gian phát hiện và hồi phục đều ở mức 0,25 giây.
 
 ## 7. Điều kiện đo và cách chạy lại
 
@@ -204,12 +232,12 @@ Số liệu đo 6 tác nhân chạy đồng thời từ [security-summary.json](
 |---|---|---|
 | Máy Kaggle CPU | Intel Xeon 2.20 GHz, 4 vCPU, RAM 31,3 GiB, không bật GPU | Intel Xeon 2.20 GHz, 4 vCPU, RAM 31,3 GiB, không bật GPU |
 | Hệ điều hành & DB | Linux 6.18.67+, glibc 2.39, Python 3.12.3, PostgreSQL 16.16 | Linux 6.18.67+, glibc 2.39, Python 3.12.3, SQLite 3.45.1 |
-| Thư viện chính | `numpy` 2.2.6, `insightface` 2.0, `onnxruntime` 1.23.2, `uvicorn` 0.53.0, `psycopg` 3.3.5, `sqlalchemy` 2.0.54 | `numpy` 2.2.6, `insightface` 2.0, `onnxruntime` 1.23.2, `uvicorn` 0.53.0 |
-| Cấu hình server | Uvicorn 1 worker trên `127.0.0.1`; `OMP/OPENBLAS/MKL_NUM_THREADS=1`; 3 cặp luân phiên trên bản sao DB riêng | Như trên; warm-up 5 request, nghỉ 2 giây trước khi đo |
-| Mã commit đối chứng | `247db09d` vs `4414d431` | `247db09d` vs `d7c0fec1` |
+| Thư viện chính | numpy 2.2.6, insightface 2.0, onnxruntime 1.23.2, uvicorn 0.53.0, psycopg 3.3.5, sqlalchemy 2.0.54 | numpy 2.2.6, insightface 2.0, onnxruntime 1.23.2, uvicorn 0.53.0 |
+| Cấu hình server | Uvicorn 1 worker trên 127.0.0.1; `OMP/OPENBLAS/MKL_NUM_THREADS=1`; 3 cặp luân phiên trên bản sao DB riêng | Như trên; warm-up 5 request, nghỉ 2 giây trước khi đo |
+| Mã commit đối chứng | 247db09d vs 4414d431 | 247db09d vs d7c0fec1 |
 | Số liệu gốc trong repo | [kaggle-pg16-4414d43/](benchmark/phase2/kaggle-pg16-4414d43/) | [kaggle-sqlite-d7c0fec/](benchmark/phase2/kaggle-sqlite-d7c0fec/) |
 
-Trong các bảng số liệu, phần trăm giảm độ trễ tính theo `100 × (Trước − Sau) / Trước`, phần trăm tăng Throughput tính theo `100 × (Sau − Trước) / Trước`, và phân vị `p95`, `p99` tính theo phương pháp nearest-rank.
+Trong các bảng số liệu, phần trăm giảm độ trễ tính theo 100 × (Trước − Sau) / Trước, phần trăm tăng Throughput tính theo 100 × (Sau − Trước) / Trước, và phân vị p95, p99 tính theo phương pháp nearest-rank.
 
 ### Cách chạy lại và kiểm tra cổng chất lượng
 
@@ -223,7 +251,7 @@ uv run python scripts/drill_db_outage.py --base-url http://127.0.0.1:8000 --outa
 uv run python scripts/drill_db_outage.py --dry-run --output artifacts/db_outage_dry_run
 ```
 
-- **Kiểm tra toàn bộ cổng chất lượng mã nguồn trên máy cá nhân (`ruff`, `lint-imports`, `pytest`):**
+- **Kiểm tra toàn bộ cổng chất lượng mã nguồn trên máy cá nhân (ruff, lint-imports, pytest):**
 
 ```bash
 uv sync --python 3.12 --frozen --extra dev

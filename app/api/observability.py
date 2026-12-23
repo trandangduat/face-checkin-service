@@ -45,7 +45,7 @@ class RequestMetrics:
     db_ms: float | None = None
     cache_hit: bool | None = None
     device_id: int | None = None
-    bulkhead_rejected: bool = False
+    bulkhead_rejected: bool | None = None
 
 
 _request_metrics: ContextVar[RequestMetrics | None] = ContextVar(
@@ -55,12 +55,10 @@ _request_metrics: ContextVar[RequestMetrics | None] = ContextVar(
 
 
 def get_current_metrics() -> RequestMetrics | None:
-    """Return the active request's metrics object, or None outside middleware."""
     return _request_metrics.get()
 
 
 def get_current_request_id() -> str | None:
-    """Return the active request's sanitized X-Request-Id, or None outside middleware."""
     metrics = _request_metrics.get()
     return metrics.request_id if metrics is not None else None
 
@@ -74,7 +72,7 @@ def record_stage_metric(
     device_id: int | None = None,
     bulkhead_rejected: bool | None = None,
 ) -> None:
-    """Record per-stage telemetry for the active request; safe no-op outside middleware."""
+    """Save timing/state fields for the active request; no-op outside middleware."""
     metrics = _request_metrics.get()
     if metrics is None:
         return
@@ -93,7 +91,7 @@ def record_stage_metric(
 
 
 def sanitize_request_id(raw: str | None) -> str:
-    """Return a safe printable ASCII request ID (<=128 chars) or generate a UUID4 hex."""
+    """Keep printable ASCII up to 128 chars, otherwise fall back to a UUID4 hex."""
     if not raw:
         return uuid4().hex
     cleaned = "".join(ch for ch in raw.strip() if 0x21 <= ord(ch) <= 0x7E)
@@ -140,7 +138,7 @@ def _build_access_log_payload(
 
 
 class ObservabilityMiddleware:
-    """Pure ASGI middleware for X-Request-Id propagation and structured JSON access logs."""
+    """Attach X-Request-Id and emit one JSON access log line per HTTP request."""
 
     def __init__(self, app: ASGIApp, *, logger: logging.Logger | None = None) -> None:
         self.app = app

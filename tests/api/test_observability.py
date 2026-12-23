@@ -114,8 +114,14 @@ def test_observability_middleware_generates_request_id_and_logs_json(caplog) -> 
     assert payload["status"] == 200
     assert isinstance(payload["total_ms"], float)
     assert payload["total_ms"] >= 0
-    assert payload["bulkhead_rejected"] is False
-    for absent_key in ("embed_ms", "match_ms", "db_ms", "cache_hit", "device_id"):
+    for absent_key in (
+        "embed_ms",
+        "match_ms",
+        "db_ms",
+        "cache_hit",
+        "device_id",
+        "bulkhead_rejected",
+    ):
         assert absent_key not in payload
 
 

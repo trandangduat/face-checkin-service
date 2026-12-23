@@ -9,17 +9,14 @@ from app.api.deps import (
     AdminUserDependency,
     CheckInReadServiceDependency,
     CurrentUserDependency,
-    get_check_in_service,
     get_embedder,
     get_rate_limiter,
-    get_user_service,
-    open_request_session,
+    open_check_in_session,
 )
 from app.api.observability import record_stage_metric
 from app.api.uploads import read_image_upload
 from app.core.config import get_settings
 from app.domain import (
-    CheckInRecord,
     DeviceUnauthorized,
     FaceEmbedder,
     InferenceOverloaded,
@@ -42,34 +39,23 @@ def _resolve_embedder(request: Request) -> FaceEmbedder:
     return override() if override is not None else get_embedder()
 
 
-def _result_for_override(request: Request, record: CheckInRecord) -> CheckInResult:
-    result = CheckInResult.model_validate(record)
-    if record.user_id is not None:
-        user_override = request.app.dependency_overrides.get(get_user_service)
-        if user_override is not None:
-            full_name = user_override().get_user(record.user_id).full_name
-            result = result.model_copy(update={"full_name": full_name})
-    return result
-
-
 @router.post("", response_model=CheckInResult, status_code=status.HTTP_201_CREATED)
 def check_in(
     request: Request,
     image: Annotated[UploadFile, File(description="A JPEG or PNG containing exactly one face")],
     x_device_key: Annotated[str | None, Header(alias="X-Device-Key")] = None,
 ) -> CheckInResult:
-    """Verify a face photo and persist check-in without holding a DB session during AI."""
     settings = get_settings()
     db_ms_total = 0.0
 
-    # 1. Optional kiosk API-key authentication using a short DB session.
+    # kiosk API-key authentication
     device_id: int | None = None
     if settings.require_device_key:
         if not x_device_key or not x_device_key.strip():
             raise DeviceUnauthorized()
         auth_started = time.perf_counter()
         try:
-            with open_request_session(request) as session:
+            with open_check_in_session() as session:
                 device = DeviceService(SQLAlchemyDeviceRepository(session)).authenticate_device(
                     x_device_key
                 )
@@ -78,7 +64,7 @@ def check_in(
             db_ms_total += (time.perf_counter() - auth_started) * 1000.0
             record_stage_metric(device_id=device_id, db_ms=db_ms_total)
 
-    # 2. Optional rate limiting before image decode or CPU-heavy inference.
+    # rate limiting before image decode or CPU-heavy inference
     if settings.rate_limit_enabled:
         client_host = request.client.host if request.client is not None else "unknown"
         rate_key = f"device:{device_id}" if device_id is not None else f"ip:{client_host}"
@@ -88,13 +74,7 @@ def check_in(
 
     payload = read_image_upload(image, max_upload_mb=settings.max_upload_mb)
 
-    # Keep unit tests that override get_check_in_service directly working unchanged.
-    check_in_override = request.app.dependency_overrides.get(get_check_in_service)
-    if check_in_override is not None:
-        record = check_in_override().check_in(payload)
-        return _result_for_override(request, record)
-
-    # 3. CPU-bound face embedding with NO database session or transaction open.
+    # Run face embedding outside any DB session so pooled connections aren't held during AI.
     embedder = _resolve_embedder(request)
     query_embedding: np.ndarray | None = None
     no_face_message: str | None = None
@@ -111,16 +91,15 @@ def check_in(
         no_face_message = str(exc)
     record_stage_metric(embed_ms=(time.perf_counter() - embed_started) * 1000.0)
 
-    # 4. Short DB transaction for gallery match, audit persistence, and display-name lookup.
+    # Open a short DB transaction only for matching, audit insert, and name lookup.
     db_started = time.perf_counter()
-    with open_request_session(request) as session:
+    with open_check_in_session() as session:
         check_in_repo = SQLAlchemyCheckInRepository(session)
         profile_repo = SQLAlchemyFaceProfileRepository(session)
         service = CheckInService(
             check_in_repo,
             profile_repo,
             threshold=settings.similarity_threshold,
-            resolve_full_name=check_in_repo.get_user_full_name,
         )
         match_started = time.perf_counter()
         try:
@@ -135,7 +114,11 @@ def check_in(
                 db_ms=db_ms_total + (time.perf_counter() - db_started) * 1000.0,
                 cache_hit=profile_repo.last_cache_hit,
             )
-        full_name = service.resolve_full_name(record.user_id)
+        full_name = (
+            check_in_repo.get_user_full_name(record.user_id)
+            if record.user_id is not None
+            else None
+        )
     db_ms_total += (time.perf_counter() - db_started) * 1000.0
     record_stage_metric(db_ms=db_ms_total)
 

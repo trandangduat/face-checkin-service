@@ -15,7 +15,6 @@ from app.core.security import Argon2PasswordHasher
 from app.domain import NoFaceDetected, UnmatchedFace
 from app.domain.entities import Role, User
 from app.domain.errors import (
-    DomainError,
     InvalidToken,
     PermissionDenied,
 )
@@ -59,71 +58,33 @@ def get_session_factory() -> sessionmaker[Session]:
     return sessionmaker(bind=get_engine(), expire_on_commit=False, autoflush=False)
 
 
-@contextmanager
-def open_check_in_session() -> Iterator[Session]:
-    """Open a DB session using V03 audit-preserving commit and rollback rules."""
-    session = get_session_factory()()
-
+def _safe_commit(session: Session) -> None:
     try:
-        yield session
-
-    # Chỉ giữ audit khi NoFaceDetected/UnmatchedFace đã có record_id; lỗi khác phải rollback.
-    except (NoFaceDetected, UnmatchedFace) as exc:
-        if exc.record_id is not None:
-            try:
-                session.commit()
-            except BaseException:
-                session.rollback()
-                raise
-        else:
-            session.rollback()
-        raise
-
-    except DomainError:
-        session.rollback()
-        raise
-
+        session.commit()
     except BaseException:
         session.rollback()
         raise
 
-    else:
-        try:
-            session.commit()
-        except BaseException:
-            session.rollback()
-            raise
-
-    finally:
-        session.close()
-
 
 @contextmanager
-def open_request_session(request: Request) -> Iterator[Session]:
-    """Open a DB session for a request, honoring `get_session` overrides in tests."""
-    session_override = request.app.dependency_overrides.get(get_session)
-    if session_override is None:
-        with open_check_in_session() as session:
-            yield session
-        return
-
-    provided = session_override()
-    if isinstance(provided, Iterator):
-        session = next(provided)
-        try:
-            yield session
-        except BaseException as exc:
-            try:
-                provided.throw(exc)
-            except StopIteration:
-                return
+def open_check_in_session() -> Iterator[Session]:
+    """Open a DB session; commit failed check-ins only when an audit row exists."""
+    session = get_session_factory()()
+    try:
+        yield session
+    except (NoFaceDetected, UnmatchedFace) as exc:
+        if exc.record_id is not None:
+            _safe_commit(session)
         else:
-            try:
-                next(provided)
-            except StopIteration:
-                return
+            session.rollback()
+        raise
+    except BaseException:
+        session.rollback()
+        raise
     else:
-        yield provided
+        _safe_commit(session)
+    finally:
+        session.close()
 
 
 def get_session() -> Iterator[Session]:
@@ -187,24 +148,17 @@ def get_check_in_service(
     session: SessionDependency,
     embedder: EmbedderDependency,
 ) -> CheckInService:
-    check_ins = SQLAlchemyCheckInRepository(session)
     return CheckInService(
-        check_ins,
+        SQLAlchemyCheckInRepository(session),
         SQLAlchemyFaceProfileRepository(session),
         embedder,
         threshold=get_settings().similarity_threshold,
-        resolve_full_name=check_ins.get_user_full_name,
     )
 
 
-def get_check_in_read_service(request: Request) -> Iterator[CheckInReadService]:
-    """Provide check-in history operations without initializing `FaceEmbedder`."""
-    override = request.app.dependency_overrides.get(get_check_in_service)
-    if override is not None:
-        yield override()
-        return
-    with open_request_session(request) as session:
-        yield CheckInReadService(SQLAlchemyCheckInRepository(session))
+def get_check_in_read_service(session: SessionDependency) -> CheckInReadService:
+    """Read check-in history without loading FaceEmbedder."""
+    return CheckInReadService(SQLAlchemyCheckInRepository(session))
 
 
 def get_device_service(session: SessionDependency) -> DeviceService:
@@ -213,7 +167,6 @@ def get_device_service(session: SessionDependency) -> DeviceService:
 
 UserServiceDependency = Annotated[UserService, Depends(get_user_service)]
 FaceProfileServiceDependency = Annotated[FaceProfileService, Depends(get_face_profile_service)]
-CheckInServiceDependency = Annotated[CheckInService, Depends(get_check_in_service)]
 CheckInReadServiceDependency = Annotated[CheckInReadService, Depends(get_check_in_read_service)]
 DeviceServiceDependency = Annotated[DeviceService, Depends(get_device_service)]
 

@@ -5,18 +5,16 @@ from typing import NoReturn
 import numpy as np
 
 from app.domain.embeddings import normalize_embedding
-from app.domain.entities import CheckInRecord, CheckInStatus, User
+from app.domain.entities import CheckInRecord, CheckInStatus
 from app.domain.errors import NoFaceDetected, UnmatchedFace
 from app.domain.ports import CheckInRepository, FaceEmbedder, FaceProfileRepository
-from app.services.check_in_read_service import CheckInReadService
 
 
 class CheckInService:
-    """Orchestrates face check-in matching, audit persistence, and history queries.
+    """Handle face check-in matching and audit logging.
 
-    Supports both single-step `check_in(image_bytes)` and a two-phase flow
-    (`embed_image` followed by `match_and_record`) so API routes can run CPU-bound
-    inference before opening a database transaction.
+    Call `check_in()` for the single-step flow, or `embed_image()` then
+    `match_and_record()` to keep CPU inference outside the DB transaction.
     """
 
     def __init__(
@@ -27,7 +25,6 @@ class CheckInService:
         *,
         threshold: float,
         clock: Callable[[], datetime] | None = None,
-        resolve_full_name: Callable[[int], str | None] | None = None,
     ) -> None:
         if not -1.0 <= threshold <= 1.0:
             raise ValueError("Similarity threshold must be between -1 and 1")
@@ -36,11 +33,8 @@ class CheckInService:
         self._embedder = embedder
         self._threshold = threshold
         self._clock = clock or (lambda: datetime.now(UTC))
-        self._resolve_full_name = resolve_full_name
-        self._reader = CheckInReadService(check_ins)
 
     def embed_image(self, image_bytes: bytes) -> tuple[np.ndarray, str]:
-        """Extract a query embedding without touching any database repository."""
         if self._embedder is None:
             raise RuntimeError("FaceEmbedder is required for embed_image()")
         return self._embedder.embed(image_bytes), self._embedder.model_name
@@ -52,11 +46,6 @@ class CheckInService:
         model_name: str,
         no_face_message: str | None = None,
     ) -> CheckInRecord:
-        """Match a pre-computed embedding against the gallery and save the audit row.
-
-        When `query_embedding` is `None`, persists a `NO_FACE` audit record and raises
-        `NoFaceDetected` with `record_id` attached so the caller can commit the audit row.
-        """
         if query_embedding is None:
             self._raise_no_face(no_face_message)
 
@@ -90,60 +79,10 @@ class CheckInService:
         try:
             query, model_name = self.embed_image(image_bytes)
         except NoFaceDetected as exc:
-            # Lưu lịch sử trước khi trả lỗi để lần check-in này vẫn được ghi nhận.
+            # Record NO_FACE audit row before bubbling up the error.
             self._raise_no_face(str(exc), cause=exc)
 
         return self.match_and_record(query, model_name=model_name)
-
-    def resolve_full_name(self, user_id: int | None) -> str | None:
-        """Look up a matched user's display name via the optional resolver callback."""
-        if user_id is None or self._resolve_full_name is None:
-            return None
-        return self._resolve_full_name(user_id)
-
-    def get_check_in(self, record_id: int) -> CheckInRecord:
-        return self._reader.get_check_in(record_id)
-
-    def get_check_in_for(self, requester: User, record_id: int) -> CheckInRecord:
-        return self._reader.get_check_in_for(requester, record_id)
-
-    def list_check_ins(
-        self,
-        *,
-        user_id: int | None = None,
-        start: datetime | None = None,
-        end: datetime | None = None,
-        limit: int = 50,
-    ) -> list[CheckInRecord]:
-        return self._reader.list_check_ins(
-            user_id=user_id,
-            start=start,
-            end=end,
-            limit=limit,
-        )
-
-    def list_check_ins_for(
-        self,
-        requester: User,
-        *,
-        user_id: int | None = None,
-        start: datetime | None = None,
-        end: datetime | None = None,
-        limit: int = 50,
-    ) -> list[CheckInRecord]:
-        return self._reader.list_check_ins_for(
-            requester,
-            user_id=user_id,
-            start=start,
-            end=end,
-            limit=limit,
-        )
-
-    def delete_check_in(self, record_id: int) -> None:
-        self._reader.delete_check_in(record_id)
-
-    def delete_check_in_for(self, requester: User, record_id: int) -> None:
-        self._reader.delete_check_in_for(requester, record_id)
 
     def _save(
         self,

@@ -15,17 +15,10 @@ class _TokenBucket:
 
 
 class TokenBucketRateLimiter:
-    """Thread-safe, bounded in-memory token-bucket rate limiter.
+    """In-memory token-bucket rate limiter (per process only).
 
-    Each key starts with a burst capacity of ``max_requests`` tokens that refills
-    continuously at ``max_requests / window_seconds`` tokens per second.
-
-    Single-instance limitation:
-        Bucket state lives in local process memory. When running multiple Uvicorn
-        workers or horizontally scaled application replicas, each process enforces
-        its own independent quota. For multi-worker or multi-instance production
-        deployments, enforce rate limits at the reverse proxy (e.g. Nginx) or back
-        the limiter with a shared store such as Redis.
+    If running multiple workers/replicas, enforce limits at the reverse proxy
+    or move state to Redis.
     """
 
     def __init__(
@@ -52,11 +45,7 @@ class TokenBucketRateLimiter:
         self._lock = threading.Lock()
 
     def allow(self, key: str) -> tuple[bool, int]:
-        """Consume one token for ``key`` if available.
-
-        Returns ``(True, 0)`` when allowed, or ``(False, retry_after_seconds)``
-        with a positive integer number of seconds until at least one token refills.
-        """
+        """Return (allowed, retry_after_seconds)."""
         with self._lock:
             now = self._clock()
             bucket = self._buckets.get(key)
@@ -82,16 +71,14 @@ class TokenBucketRateLimiter:
             return False, retry_after
 
     def reset(self) -> None:
-        """Clear all tracked rate-limit buckets."""
         with self._lock:
             self._buckets.clear()
 
     def _evict_if_full(self, now: float) -> None:
-        """Keep memory bounded by purging idle buckets first, then oldest LRU keys."""
         if len(self._buckets) < self._max_keys:
             return
 
-        # Buckets idle for at least one full window have already refilled to capacity.
+        # Idle buckets have already refilled to capacity and are safe to drop first.
         idle_keys = [
             existing_key
             for existing_key, existing_bucket in self._buckets.items()

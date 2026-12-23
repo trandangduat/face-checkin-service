@@ -72,6 +72,7 @@ def test_device_repository_create_lookup_list_and_revoke(device_session: Session
     assert revoked.revoked_at == revoked_at
     assert repo.get(first.id) == revoked
     assert repo.get_by_key_hash(first.key_hash) == revoked
+    assert repo.revoke(first.id, revoked_at) is None
     assert repo.revoke(9999, revoked_at) is None
 
 

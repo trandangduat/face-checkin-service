@@ -308,43 +308,6 @@ def test_check_in_accepts_legacy_score_at_threshold_for_unnormalized_512d_vector
     assert result.similarity_score == legacy_score
 
 
-def test_history_get_list_and_delete_use_repository_port() -> None:
-    service, _ = _service([_profile(1, 10, [1.0, 0.0])])
-    record = service.check_in(b"image")
-
-    assert service.get_check_in(record.id) == record
-    assert service.list_check_ins(user_id=10) == [record]
-    service.delete_check_in(record.id)
-    assert service.list_check_ins() == []
-    with pytest.raises(CheckInNotFound):
-        service.get_check_in(record.id)
-
-
-def test_check_in_history_is_scoped_to_owner_and_admin() -> None:
-    service, _ = _service([_profile(1, 20, [1.0, 0.0])])
-    record = service.check_in(b"image")
-    owner = User(20, "owner@example.com", "hashed", Role.USER, "Owner", record.checkin_time)
-    other = User(30, "other@example.com", "hashed", Role.USER, "Other", record.checkin_time)
-    admin = User(40, "admin@example.com", "hashed", Role.ADMIN, "Admin", record.checkin_time)
-
-    assert service.list_check_ins_for(owner, user_id=other.id) == [record]
-    assert service.list_check_ins_for(other, user_id=owner.id) == []
-    assert service.list_check_ins_for(admin) == [record]
-    assert service.get_check_in_for(owner, record.id) == record
-    assert service.get_check_in_for(admin, record.id) == record
-    with pytest.raises(PermissionDenied):
-        service.get_check_in_for(other, record.id)
-    with pytest.raises(CheckInNotFound):
-        service.get_check_in_for(other, 404)
-    with pytest.raises(PermissionDenied):
-        service.delete_check_in_for(other, record.id)
-    with pytest.raises(PermissionDenied):
-        service.delete_check_in_for(owner, record.id)
-
-    service.delete_check_in_for(admin, record.id)
-    assert service.list_check_ins_for(admin) == []
-
-
 def test_check_in_read_service_handles_history_without_face_embedder() -> None:
     store = CheckInStore()
     checkin_time = datetime(2026, 9, 21, 9, tzinfo=UTC)
@@ -391,7 +354,6 @@ def test_match_and_record_supports_two_phase_check_in_without_embedder() -> None
         profiles,
         threshold=0.5,
         clock=lambda: datetime(2026, 9, 21, 9, tzinfo=UTC),
-        resolve_full_name=lambda user_id: {20: "Matched User"}.get(user_id),
     )
 
     result = service.match_and_record(
@@ -403,8 +365,6 @@ def test_match_and_record_supports_two_phase_check_in_without_embedder() -> None
     assert result.user_id == 20
     assert result.matched_face_profile_id == 2
     assert result.similarity_score == pytest.approx(1.0)
-    assert service.resolve_full_name(result.user_id) == "Matched User"
-    assert service.resolve_full_name(None) is None
 
 
 def test_match_and_record_preserves_no_face_and_unmatched_audit_records() -> None:
@@ -436,4 +396,3 @@ def test_match_and_record_preserves_no_face_and_unmatched_audit_records() -> Non
     unmatched_record = records.items[unmatched.value.record_id]
     assert unmatched_record.status is CheckInStatus.UNMATCHED
     assert unmatched_record.similarity_score == pytest.approx(0.0)
-    assert service.resolve_full_name(10) is None

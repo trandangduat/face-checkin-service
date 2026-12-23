@@ -1,17 +1,22 @@
 import asyncio
+from contextlib import nullcontext
 from datetime import UTC, datetime
 
 import numpy as np
 
 from app.api.deps import (
-    get_check_in_service,
+    get_check_in_read_service,
     get_current_user,
+    get_embedder,
     get_face_profile_service,
     get_user_service,
 )
+from app.api.v1 import check_ins as check_ins_router
 from app.core.config import get_settings
 from app.domain import CheckInRecord, CheckInStatus, FaceProfile, Role, User, UserNotFound
 from app.main import create_app
+from app.repositories import SQLAlchemyCheckInRepository
+from app.services import CheckInService
 
 NOW = datetime(2026, 9, 21, 10, tzinfo=UTC)
 
@@ -130,8 +135,28 @@ def test_resource_routers_expose_validated_crud_without_biometric_leaks(monkeypa
     app = create_app()
     app.dependency_overrides[get_user_service] = lambda: users
     app.dependency_overrides[get_face_profile_service] = lambda: profiles
-    app.dependency_overrides[get_check_in_service] = lambda: check_ins
+    app.dependency_overrides[get_check_in_read_service] = lambda: check_ins
     app.dependency_overrides[get_current_user] = lambda: admin
+
+    class EmbedderStub:
+        model_name = "stub-model"
+
+        def embed(self, image_bytes: bytes) -> np.ndarray:
+            check_ins.check_in(image_bytes)
+            return np.array([1.0, 0.0], dtype=np.float32)
+
+    app.dependency_overrides[get_embedder] = EmbedderStub
+    monkeypatch.setattr(check_ins_router, "open_check_in_session", lambda: nullcontext())
+    monkeypatch.setattr(
+        CheckInService,
+        "match_and_record",
+        lambda self, query_embedding, *, model_name, no_face_message=None: check_ins.record,
+    )
+    monkeypatch.setattr(
+        SQLAlchemyCheckInRepository,
+        "get_user_full_name",
+        lambda self, user_id: users.get_user(user_id).full_name if user_id is not None else None,
+    )
 
     async def exercise_api() -> list:
         from httpx2 import ASGITransport, AsyncClient

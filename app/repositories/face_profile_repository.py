@@ -105,6 +105,7 @@ class SQLAlchemyFaceProfileRepository(FaceProfileRepository):
             )
             return None
 
+        # Fingerprint syncs across processes; explicit invalidation covers SQLite rowid reuse.
         fingerprint = (int(count), int(max_id), int(sum_id), max_created_at)
         cache_key = (model_name, embedding_dim)
         engine = bind.engine if isinstance(bind, Connection) else bind
