@@ -24,7 +24,7 @@ runtime = FaceAnalysis(
 
 Độ tương đương vector đặc trưng giữa cấu hình 2 module (detection, recognition) và 5 module mặc định trên mô hình thật buffalo_s (512 chiều) đã được kiểm chứng trên Kaggle CPU ([notebook đối chiếu](https://www.kaggle.com/code/duttrnng/face-check-in-v01-parity-check), [v01-parity-result.json](benchmark/phase2/kaggle-sqlite-d7c0fec/v01-parity-result.json)): đạt **2/2 test** tại [tests/unit/test_v01_embedding_parity.py](../tests/unit/test_v01_embedding_parity.py) với `RUN_REAL_MODEL_TESTS=1`, cho cosine_similarity = 1,0, l2_diff = 0,0, max_abs_diff = 0,0 (trùng khớp từng bit).
 
-2. **Giới hạn suy luận đồng thời (Inference Bulkhead):** Nhóm bổ sung lớp bọc `BoundedFaceEmbedder` tại [app/ml/bulkhead.py](../app/ml/bulkhead.py) dùng `threading.BoundedSemaphore` (tối đa 2 lượt chạy đồng thời qua `INFERENCE_MAX_CONCURRENT`, chờ tối đa 1000 ms qua `INFERENCE_WAIT_MS`) khi bật `INFERENCE_BULKHEAD_ENABLED=true`. Khi vượt ngưỡng, hệ thống trả lỗi 503 kèm header `Retry-After` và đánh dấu từ chối do quá tải trong log truy cập. Hành vi giới hạn đồng thời, trả 503 kèm `Retry-After` và giải phóng slot khi phát sinh lỗi đã đạt **6/6 test** tại [tests/unit/test_bulkhead.py](../tests/unit/test_bulkhead.py) và **5/5 test tích hợp API** tại [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py).
+2. **Giới hạn suy luận đồng thời (Inference Bulkhead):** Nhóm bổ sung lớp bọc `BoundedFaceEmbedder` tại [app/ml/bulkhead.py](../app/ml/bulkhead.py) dùng `threading.BoundedSemaphore` (tối đa 2 lượt chạy đồng thời qua `INFERENCE_MAX_CONCURRENT`, chờ tối đa 1000 ms qua `INFERENCE_WAIT_MS`) khi bật `INFERENCE_BULKHEAD_ENABLED=true`. Khi vượt ngưỡng, hệ thống trả lỗi 503 kèm header `Retry-After` và đánh dấu từ chối do quá tải trong log truy cập. Hành vi giới hạn đồng thời, trả 503 kèm `Retry-After` và giải phóng slot khi phát sinh lỗi đã đạt **6/6 test** tại [tests/unit/test_bulkhead.py](../tests/unit/test_bulkhead.py) và test tích hợp API tại [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py).
 
 ### Kết quả đo sau cải tiến
 
@@ -144,7 +144,8 @@ Toàn bộ 50/50 lượt trên bản sau cải tiến rollback sạch khi gặp 
 
 - Song song đó, nhóm bổ sung bộ rate-limit theo thuật toán token bucket trong RAM tại [app/api/rate_limit.py](../app/api/rate_limit.py) (giới hạn LRU 10.000 khóa, bật bằng `RATE_LIMIT_ENABLED=true`). Hạn mức được kiểm tra theo từng thiết bị hoặc địa chỉ IP ngay trước bước giải mã ảnh và suy luận AI; khi vượt ngưỡng, hệ thống trả lỗi 429 kèm header `Retry-After`.
 
-Phần vòng đời thiết bị, giới hạn tần suất và migration 0004 đã vượt qua toàn bộ kiểm thử: 6/6 test ở [tests/unit/test_device_service.py](../tests/unit/test_device_service.py), 7/7 test ở [tests/unit/test_rate_limiter.py](../tests/unit/test_rate_limiter.py), 3/3 test ở [tests/integration/test_device_repository.py](../tests/integration/test_device_repository.py) cùng các bài kiểm thử tích hợp API trong [tests/api/test_phase2_round2.py](../tests/api/test_phase2_round2.py).
+File kiểm thử API cho mục này: [tests/api/test_device_security_api.py](../tests/api/test_device_security_api.py).
+
 
 ### Kết quả đo trên PostgreSQL 16
 
@@ -159,7 +160,6 @@ Bài đo chạy 6 tác nhân đồng thời với cấu hình bật xác thực 
 | Thiết bị gửi dồn dập | 300 | 201: 10, 429: 290 | 0,00% | 96,67% | 226,78 | Đạt |
 | Người đọc lịch sử hợp lệ | 100 | 200: 100 | 0,00% | 0,00% | 370,56 | Đạt |
 
-Trong bài đo, request từ thiết bị hợp lệ không bị chặn nhầm, khóa thiếu hoặc sai và khóa đã thu hồi đều bị từ chối tức thời (p95 dưới 16 ms), thiết bị gửi dồn dập bị chặn 96,67%, và luồng đọc lịch sử vẫn thông suốt hoàn toàn.
 
 ## 5. Tách luồng đọc/ghi và giải phóng kết nối database (Sẵn sàng & tài nguyên)
 
@@ -172,55 +172,81 @@ Trong bài đo, request từ thiết bị hợp lệ không bị chặn nhầm, 
 - Tạo [app/services/check_in_read_service.py](../app/services/check_in_read_service.py) không phụ thuộc `FaceEmbedder` cho toàn bộ thao tác `GET`/`DELETE /api/v1/checkins`.
 - Tách `POST /api/v1/checkins` ([app/api/v1/check_ins.py](../app/api/v1/check_ins.py)) thành hai pha: bước trích xuất vector (`embed_image`) chạy khi **không giữ DB session**, sau đó mới mở phiên ngắn (`open_db_session`) để so khớp, ghi lịch sử và đọc `full_name` trong cùng giao dịch (`match_and_record` + `get_user_full_name`), vẫn bảo toàn quy tắc rollback ở mục 3.
 
+File kiểm thử API cho mục này: [tests/api/test_checkin_session_api.py](../tests/api/test_checkin_session_api.py).
+
 ### Kết quả đo sau cải tiến
 
-**Tra cứu lịch sử `GET /api/v1/checkins` trên PostgreSQL 16 (1.000 request mỗi mức, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-943390a/ab-pg-comparison.csv)):**
+**Tra cứu lịch sử `GET /api/v1/checkins` trên PostgreSQL 16 (1.000 request mỗi mức):**
 
-| Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) | Thay đổi RAM Peak |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 14,20 | 13,74 | −3,23% | 81,97 → 83,90 | 549.008 → 202.360 | −63,14% |
-| 2 | 21,60 | 22,42 | +3,83% | 108,38 → 104,93 | 783.128 → 201.940 | −74,21% |
-| 4 | 51,60 | 52,04 | +0,85% | 99,09 → 98,85 | 1.129.012 → 208.140 | −81,56% |
-| 8 | 127,82 | 127,18 | −0,50% | 91,95 → 91,22 | 1.289.988 → 206.384 | −84,00% |
+| Số luồng | p95 trước → sau (ms) | Thay đổi p95 | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) | Thay đổi RAM Peak |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 14,20 → 13,74 | −3,23% | 81,97 → 83,90 | 549.008 → 202.360 | −63,14% |
+| 2 | 21,60 → 22,42 | +3,83% | 108,38 → 104,93 | 783.128 → 201.940 | −74,21% |
+| 4 | 51,60 → 52,04 | +0,85% | 99,09 → 98,85 | 1.129.012 → 208.140 | −81,56% |
+| 8 | 127,82 → 127,18 | −0,50% | 91,95 → 91,22 | 1.289.988 → 206.384 | −84,00% |
 
-**Tra cứu lịch sử `GET /api/v1/checkins` trên SQLite (1.000 request mỗi mức, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-943390a/ab-comparison.csv)):**
+**Tra cứu lịch sử `GET /api/v1/checkins` trên SQLite (1.000 request mỗi mức):**
 
-| Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) | Thay đổi RAM Peak |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 10,23 | 9,37 | −8,43% | 108,63 → 117,79 | 542.452 → 187.228 | −65,48% |
-| 2 | 19,76 | 18,79 | −4,92% | 120,98 → 125,16 | 783.200 → 186.056 | −76,24% |
-| 4 | 57,96 | 54,76 | −5,52% | 89,20 → 94,27 | 1.150.632 → 192.548 | −83,27% |
-| 8 | 154,72 | 152,50 | −1,43% | 64,94 → 64,98 | 1.284.120 → 194.652 | −84,84% |
+| Số luồng | p95 trước → sau (ms) | Thay đổi p95 | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) | Thay đổi RAM Peak |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 10,23 → 9,37 | −8,43% | 108,63 → 117,79 | 542.452 → 187.228 | −65,48% |
+| 2 | 19,76 → 18,79 | −4,92% | 120,98 → 125,16 | 783.200 → 186.056 | −76,24% |
+| 4 | 57,96 → 54,76 | −5,52% | 89,20 → 94,27 | 1.150.632 → 192.548 | −83,27% |
+| 8 | 154,72 → 152,50 | −1,43% | 64,94 → 64,98 | 1.284.120 → 194.652 | −84,84% |
 
-**Đo khởi động lạnh `GET /api/v1/checkins` trên PostgreSQL 16 ([small-pool-summary.json](benchmark/phase2/kaggle-pg16-943390a/small-pool-summary.json)):**
+**Đo cold start `GET /api/v1/checkins` trên PostgreSQL 16:**
 
-| Chỉ số | Bản gốc (247db09) | Bản Pha 2 (943390a) | Thay đổi |
+| Chỉ số | Trước (Pha 1) | Sau (Pha 2)  | Thay đổi |
 |---|---:|---:|---|
 | Độ trễ GET đầu tiên (ms) | 1.158,35 | **20,95** | −98,19% |
-| Số lần gọi `get_embedder()` | 1 | **0** | Không nạp AI |
+| Số lần gọi `get_embedder()` | 1 | **0** | Không thêm embedder |
 | VmRSS trước → sau GET đầu (KiB) | 181.824 → 554.996 | 182.640 → **201.816** | Tiết kiệm ~345 MiB |
 
-Ở bản Pha 2, `/health/ready` ghi nhận embedder_loaded = false sau lượt GET đầu tiên.
+VmRSS (Virtual Memory Resident Set Size) là lượng RAM vật lý thật mà tiến trình server đang chiếm giữ (đọc trực tiếp từ file /proc/<pid>/status trên Linux).
 
 ## 6. Quan sát vận hành và kiểm tra sức khỏe dịch vụ (Vận hành)
 
 ### Hiện trạng
 
-Ở bản gốc, ứng dụng chỉ có `GET /health` trả `{"status": "ok"}`, chưa tách liveness/readiness để kiểm tra kết nối DB, chưa có mã truy vết request và chưa ghi thời gian tách theo từng công đoạn xử lý.
+- Ở bản gốc, ứng dụng chỉ có GET /health mặc định trả về {"status": "ok"}, chưa tách kiểm tra tiến trình sống và kiểm tra kết nối database.
+- Ở bản gốc chưa có logging ở tầng ứng dụng (chỉ có log chữ thường mặc định của Uvicorn), chưa có mã truy vết cho từng request và chưa ghi log JSON thời gian tách theo từng công đoạn xử lý.
 
 ### Cách xử lý
 
-Nhóm thêm middleware quan sát tại [app/api/observability.py](../app/api/observability.py) để đọc hoặc tự sinh mã truy vết `X-Request-Id` gắn vào mọi phản hồi HTTP. Với mỗi request, hệ thống ghi một dòng log JSON tới logger `app.access` gồm mã truy vết, phương thức, đường dẫn, mã trạng thái, tổng thời gian xử lý và thời gian tách theo từng công đoạn (suy luận AI, so khớp, truy vấn database, trạng thái cache, thiết bị và quá tải). Log tuyệt đối không chứa request body, header xác thực, khóa thiết bị, ảnh hay vector đặc trưng.
+Nhóm thêm middleware quan sát tại [app/api/observability.py](../app/api/observability.py) để đọc hoặc tự sinh mã truy vết `X-Request-Id` gắn vào mọi phản hồi HTTP. Với mỗi request, hệ thống ghi một dòng log JSON tới logger `app.access` gồm mã truy vết, phương thức, đường dẫn, mã trạng thái, tổng thời gian xử lý và thời gian tách theo từng công đoạn (suy luận AI, so khớp, truy vấn database, trạng thái cache, thiết bị và quá tải). Log không chứa request body, header xác thực, khóa thiết bị, ảnh hay vector đặc trưng.
 
-Ở tầng kiểm tra sức khỏe ([app/api/health.py](../app/api/health.py)), nhóm giữ nguyên `GET /health` để tương thích ngược và tách thêm hai endpoint riêng. `GET /health/live` luôn trả 200 mà không chạm tới database hay mô hình AI, còn `GET /health/ready` chạy câu lệnh kiểm tra kết nối database có giới hạn thời gian và trả 200 hoặc 503 kèm trạng thái đã nạp mô hình hay chưa, không để lộ chuỗi kết nối hay stack trace.
-
-Cuối cùng, nhóm bổ sung script diễn tập ngắt database tại [scripts/drill_db_outage.py](../scripts/drill_db_outage.py). Khi dừng rồi khởi động lại PostgreSQL, script đo thời gian phát hiện sự cố và hồi phục, đồng thời kiểm tra `/health/live` vẫn giữ 200 và container ứng dụng không bị khởi động lại. Script xuất kết quả ra CSV/JSON và hỗ trợ chế độ chạy mô phỏng (`--dry-run`).
+Ở tầng kiểm tra sức khỏe ([app/api/health.py](../app/api/health.py)), nhóm giữ nguyên `GET /health` để tương thích ngược và tách thêm hai endpoint riêng. `GET /health/live` luôn trả về mã 200, còn `GET /health/ready` chạy câu lệnh kiểm tra kết nối database có giới hạn thời gian kèm trạng thái đã nạp mô hình Embedder hay chưa.
 
 ### Kết quả kiểm chứng
 
-Bộ kiểm thử [tests/api/test_observability.py](../tests/api/test_observability.py) đạt 14/14 test, bao phủ việc sinh và làm sạch mã truy vết, định dạng log JSON và ẩn bí mật, xuất log dưới Uvicorn mặc định, không rò rỉ chuỗi kết nối khi lỗi database, timeout của `/health/ready` cũng như các chuyển trạng thái trong script diễn tập.
+**1. Ghi log JSON và truy vết request - [tests/api/test_observability.py](../tests/api/test_observability.py) (6/6 đạt):**
 
-Khi chạy trực tiếp với Uvicorn cục bộ trên migration 0004 (bật đủ xác thực thiết bị, giới hạn tần suất và bulkhead), cả 19/19 request đều ghi đủ log JSON hợp lệ và không lộ thông tin nhạy cảm; ba endpoint health cùng header `X-Request-Id` hoạt động đúng. Chế độ mô phỏng của [scripts/drill_db_outage.py](../scripts/drill_db_outage.py) cũng vượt qua kiểm tra với 25 mẫu, thời gian phát hiện và hồi phục đều ở mức 0,25 giây.
+| Kịch bản kiểm thử | Kết quả |
+|---|---|
+| Gọi hàm ghi metric lúc không có request nào | Đạt, không bị lỗi |
+| Client gửi X-Request-Id quá dài, có ký tự lạ hoặc bỏ trống | Đạt, tự lọc sạch, cắt gọn hoặc tạo mã mới |
+| Client gọi một API thường không gửi ID | Đạt, trả về có ID, log gọn 5 thông tin cơ bản |
+| Client gửi ảnh, token, key thiết bị kèm ID riêng | Đạt, giữ đúng ID, log đủ thời gian từng bước và không in bí mật/ảnh |
+| Một request lỗi 500, ngay sau đó có request khác 200 | Đạt, log tách đúng 2 dòng, không lẫn thông tin sang request sau |
+| Chạy bằng cấu hình log mặc định của Uvicorn | Đạt, vẫn in đúng 1 dòng JSON, không mất log hay in 2 lần |
+
+**2. Kiểm tra sức khỏe /health, /health/live, /health/ready - [tests/api/test_health_probes.py](../tests/api/test_health_probes.py) (3/3 đạt):**
+
+| Kịch bản kiểm thử | Kết quả |
+|---|---|
+| Database đang hoạt động bình thường | Đạt, cả 3 đường dẫn đều trả về mã 200 |
+| Database bị sập | Đạt, /health/live vẫn trả về mã 200, /health/ready trả về mã 503 |
+| Database bị treo chậm quá giờ cho phép | Đạt, /health/ready tự ngắt sớm và trả về mã 503 |
+
+**3. Script diễn tập ngắt database - [tests/api/test_drill_db_outage.py](../tests/api/test_drill_db_outage.py) (4/4 đạt):**
+
+| Kịch bản kiểm thử | Kết quả |
+|---|---|
+| Tắt database rồi bật lại bình thường | Đạt, báo đúng lúc mất (503) và hồi phục (200), app không restart, xuất CSV/JSON |
+| Giả lập lúc tắt database mà app bị chết hoặc tự restart | Đạt, script báo FAIL |
+| Giả lập tắt database nhưng /health/ready không chịu báo 503 | Đạt, hết giờ báo FAIL, vẫn tự bật lại database |
+| Chạy thử chế độ giả lập --dry-run (không cần Docker) | Đạt, chạy xong không lỗi |
+
 
 ## 7. Điều kiện đo và cách chạy lại
 
