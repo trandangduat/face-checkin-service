@@ -23,7 +23,6 @@ def create_app() -> FastAPI:
         backend=JWTAuthenticationBackend(get_session_factory),
         on_error=authentication_error_response,
     )
-    # Added last so ObservabilityMiddleware runs outermost (even around 401 auth rejections).
     app.add_middleware(ObservabilityMiddleware)
     app.include_router(api_router)
     app.include_router(
