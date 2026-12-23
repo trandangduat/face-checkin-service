@@ -191,20 +191,20 @@ Dựa trên đánh giá hệ thống và các đề xuất từ Phase 1, nhóm t
 5. **Tách luồng đọc/ghi và giải phóng kết nối DB (`V05`):** Tạo `CheckInReadService` cho `GET`/`DELETE` không phụ thuộc `FaceEmbedder`; tách suy luận CPU ở `POST /api/v1/checkins` ra ngoài phiên DB và cấu hình hóa SQLAlchemy pool.
 6. **Quan sát vận hành và probe sức khỏe (`V06`):** Thêm `ObservabilityMiddleware` (`X-Request-Id` và log JSON theo công đoạn tại `app.access`, không ghi bí mật/ảnh/embedding), tách `/health/live` & `/health/ready`, kèm kịch bản diễn tập ngắt DB ([scripts/drill_db_outage.py](scripts/drill_db_outage.py)).
 
-Bảng dưới tổng hợp kết quả đo đối chứng chính thức trên Kaggle CPU 4 vCPU, **PostgreSQL 16.16**, Uvicorn 1 worker (`247db09` vs `4414d43`, trung vị qua 3 cặp luân phiên, `0` lỗi HTTP; riêng bài kiểm thử rollback `V03` và đo tách bước so khớp chạy theo bộ đo SQLite `247db09` vs `d7c0fec`):
+Bảng dưới tổng hợp kết quả đo đối chứng chính thức trên Kaggle CPU 4 vCPU, **PostgreSQL 16.16**, Uvicorn 1 worker (`247db09` vs `943390a`, trung vị qua 3 cặp luân phiên, `0` lỗi HTTP; riêng bài kiểm thử rollback `V03` giữ kết quả từ `r1-phase2.log` ở `kaggle-sqlite-d7c0fec`, còn đo tách bước so khớp lấy từ SQLite `247db09` vs `943390a`):
 
-| Hạng mục kiểm tra | Trước cải tiến (`247db09`) | Sau cải tiến | Kết quả |
+| Hạng mục kiểm tra | Trước cải tiến (`247db09`) | Sau cải tiến (`943390a`) | Kết quả |
 |---|---:|---:|---|
-| Điểm danh (`POST /api/v1/checkins`, PG16, 4 luồng), `p95` / Throughput | 713,55 ms / 6,95 req/s | 239,40 ms / 21,91 req/s | Giảm 66,45% / Tăng 214,99% |
-| Điểm danh 1.000 hồ sơ cùng mô hình (PG16, 4 luồng), `p95` / Throughput | 1.098,42 ms / 4,84 req/s | 240,22 ms / 22,01 req/s | Giảm 78,13% / Tăng 354,70% |
-| Đọc & so khớp 1.000 hồ sơ hỗn hợp / cùng mô hình (in-process), `p95` | 77,85 / 84,39 ms | 1,04 / 1,26 ms | Giảm 98,67% / 98,51% |
-| Tra cứu lịch sử (`GET /api/v1/checkins`, PG16, 4 luồng), `p95` / RAM Peak | 44,11 ms / 1.125.492 KiB | 41,44 ms / 208.348 KiB | Giảm 6,05% / RAM giảm 81,49% |
-| Cold `GET /api/v1/checkins` đầu tiên (`V05`, PG16), độ trễ / nạp model | 935,80 ms (1 lần nạp) | 16,45 ms (0 lần nạp) | Giảm 98,24% (không nạp AI) |
-| Tải hỗn hợp 8 POST + 4 GET với Bulkhead (`V01`, PG16), `GET` `p95` / RPS | 294,99 ms / 21,50 req/s | 118,29 ms / 50,87 req/s | `GET` giảm 59,90% / tăng 136,57% |
+| Điểm danh (`POST /api/v1/checkins`, PG16, 4 luồng), `p95` / Throughput | 650,05 ms / 8,36 req/s | 218,11 ms / 24,15 req/s | Giảm 66,45% / Tăng 188,83% |
+| Điểm danh 1.000 hồ sơ cùng mô hình (PG16, 4 luồng), `p95` / Throughput | 1.042,88 ms / 4,96 req/s | 227,95 ms / 23,01 req/s | Giảm 78,14% / Tăng 364,10% |
+| Đọc & so khớp 1.000 hồ sơ hỗn hợp / cùng mô hình (in-process), `p95` | 91,51 / 100,14 ms | 1,27 / 1,61 ms | Giảm 98,61% / 98,39% |
+| Tra cứu lịch sử (`GET /api/v1/checkins`, PG16, 4 luồng), `p95` / RAM Peak | 51,60 ms / 1.129.012 KiB | 52,04 ms / 208.140 KiB | +0,85% / RAM giảm 81,56% |
+| Cold `GET /api/v1/checkins` đầu tiên (`V05`, PG16), độ trễ / nạp model | 1.158,35 ms (1 lần nạp) | 20,95 ms (0 lần nạp) | Giảm 98,19% (không nạp AI) |
+| Tải hỗn hợp 8 POST + 4 GET với Bulkhead (`V01`, PG16), `GET` `p95` / RPS | 326,69 ms / 18,63 req/s | 129,67 ms / 46,77 req/s | `GET` giảm 60,31% / tăng 151,00% |
 | Xác thực thiết bị & Rate Limit (`V04`, PG16, 6 tác nhân đồng thời) | Mở công khai | 6/6 kịch bản đạt | `401` 100%, spam `429` 96,67%, reader `200` 100% |
 | Kiểm tra rollback khi có lỗi (`V03`, 10 lượt giả lập lỗi sau ghi tạm) | 10/10 lỗi ghi dở | 0/10 lỗi ghi dở (50/50 lượt đạt) | Sạch dữ liệu dở |
 
-Chi tiết toàn bộ bảng số liệu (`p99`, khoảng `min–max`, `EXPLAIN (ANALYZE, BUFFERS)`, kiểm chứng Uvicorn cục bộ và cách chạy lại) nằm tại [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle PG16](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark), [notebook Kaggle SQLite](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu PG16](docs/benchmark/phase2/kaggle-pg16-4414d43/) và [số liệu SQLite](docs/benchmark/phase2/kaggle-sqlite-d7c0fec/).
+Chi tiết toàn bộ bảng số liệu (`p99`, khoảng `min–max`, `EXPLAIN (ANALYZE, BUFFERS)`, kiểm chứng Uvicorn cục bộ và cách chạy lại) nằm tại [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook Kaggle PG16](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark), [notebook Kaggle SQLite](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu PG16](docs/benchmark/phase2/kaggle-pg16-943390a/) và [số liệu SQLite](docs/benchmark/phase2/kaggle-sqlite-943390a/).
 
 ## Đối chiếu yêu cầu đề bài
 
@@ -219,7 +219,7 @@ toàn bộ tài liệu nằm ở [phụ lục](#phụ-lục-danh-mục-tài-li�
 | Đăng nhập; GET/POST cần xác thực qua middleware | Mục 4, [quyết định Auth](docs/architecture.md#auth); test middleware/RBAC |
 | Đóng gói Docker | Mục 7, [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [hướng dẫn vận hành](docs/running.md) |
 | Kiểm thử tải trên Kaggle CPU | Mục 5, [baseline](docs/phase-1-benchmark.md), [notebook Kaggle](https://www.kaggle.com/code/tphu25/face-checkin-benchmark) |
-| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook PG16](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark), [notebook SQLite](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu PG16](docs/benchmark/phase2/kaggle-pg16-4414d43/) |
+| Phase 2: cải tiến có lý do, đánh giá trước/sau trên cùng phần cứng | Mục 5, mục 8, [báo cáo Phase 2](docs/phase2-benchmark.md), [notebook PG16](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark), [notebook SQLite](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark), [số liệu PG16](docs/benchmark/phase2/kaggle-pg16-943390a/) |
 
 ## Phụ lục: Danh mục tài liệu
 

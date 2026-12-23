@@ -1,0 +1,9 @@
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 0002 -> 0003, Add covering composite index for face profile candidate queries.
+INFO  [alembic.runtime.migration] Running upgrade 0003 -> 0004, Add devices table for kiosk and camera API-key authentication.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 0002 -> 0003, Add covering composite index for face profile candidate queries.
+INFO  [alembic.runtime.migration] Running upgrade 0003 -> 0004, Add devices table for kiosk and camera API-key authentication.
+Saved EXPLAIN (ANALYZE, BUFFERS) plans and summary to /kaggle/working/results

@@ -1,0 +1,16 @@
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001, Create the initial face check-in schema.
+INFO  [alembic.runtime.migration] Running upgrade 0001 -> 0002, Allow successful history rows to be anonymized after user deletion.
+INFO seed: seeding postgresql+psycopg://bench:***@127.0.0.1:5432/p2pg_seed
+INFO seed: user created: admin.sample@example.test (id=1, role=admin)
+INFO seed: user created: user.sample@example.test (id=2, role=user)
+download_path: /root/.insightface/models/buffalo_s
+Downloading /root/.insightface/models/buffalo_s.zip from https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_s.zip...
+  0%|          | 0/124617 [00:00<?, ?KB/s]  5%|▍         | 5954/124617 [00:00<00:01, 59533.10KB/s] 10%|▉         | 11908/124617 [00:00<00:03, 34348.62KB/s] 16%|█▋        | 20481/124617 [00:00<00:03, 33869.83KB/s] 23%|██▎       | 28697/124617 [00:00<00:02, 45268.52KB/s] 27%|██▋       | 34185/124617 [00:01<00:04, 20848.73KB/s] 33%|███▎      | 40961/124617 [00:01<00:03, 22956.39KB/s] 40%|████      | 49969/124617 [00:01<00:02, 32406.27KB/s] 44%|████▍     | 55271/124617 [00:01<00:02, 25111.92KB/s] 49%|████▉     | 61441/124617 [00:02<00:02, 25916.94KB/s] 57%|█████▋    | 70696/124617 [00:02<00:01, 35839.10KB/s] 61%|██████    | 76104/124617 [00:02<00:01, 32568.83KB/s] 66%|██████▌   | 81921/124617 [00:02<00:01, 31320.50KB/s] 73%|███████▎  | 90745/124617 [00:02<00:00, 41164.37KB/s] 77%|███████▋  | 96217/124617 [00:03<00:00, 35662.70KB/s] 82%|████████▏ | 102401/124617 [00:03<00:00, 33822.23KB/s] 90%|████████▉ | 111556/124617 [00:03<00:00, 44343.27KB/s] 94%|█████████▍| 117181/124617 [00:03<00:00, 22397.21KB/s] 99%|█████████▊| 122881/124617 [00:04<00:00, 16282.87KB/s]100%|██████████| 124617/124617 [00:04<00:00, 27057.39KB/s]
+/tmp/p2pg/base/.venv/lib/python3.12/site-packages/insightface/utils/face_align.py:23: FutureWarning: `estimate` is deprecated since version 0.26 and will be removed in version 2.2. Please use `SimilarityTransform.from_estimate` class constructor instead.
+  tform.estimate(lmk, dst)
+INFO seed: face profile created: id=1 model=buffalo_s dim=512
+INFO seed: check-in history created: 3 records
+INFO seed: seed complete: {'admin_id': 1, 'user_id': 2, 'face_profile_id': 1, 'history_created': 3}
+Prepared PostgreSQL 16 template fixtures under prefix 'p2pg'

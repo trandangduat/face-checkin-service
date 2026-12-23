@@ -1,0 +1,10 @@
+{
+  "session": "3ddae3c5615c48febc1e39189c263197",
+  "pg_version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+  "cpu_count": 4,
+  "ram": "32869160 kB",
+  "base_sha": "247db09d98f4cedcc9ad22fdbd112ba328324aa9",
+  "phase2_sha": "943390a0edbdebcddbada6bd1d61ab72725bb416",
+  "runner_sha": "943390a0edbdebcddbada6bd1d61ab72725bb416"
+}

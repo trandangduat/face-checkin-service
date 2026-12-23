@@ -1,7 +1,7 @@
 # Đánh giá và kết quả cải tiến Pha 2
 
-- **Benchmark PostgreSQL 16 (Kaggle CPU · 247db09 vs 4414d43):** [Face Check-in Phase 2 PG16 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark) · [notebook trong repo](benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) · [số liệu gốc kaggle-pg16-4414d43](benchmark/phase2/kaggle-pg16-4414d43/) · script [scripts/phase2_pg_bench.py](../scripts/phase2_pg_bench.py).
-- **Benchmark SQLite (Kaggle CPU · 247db09 vs d7c0fec):** [Face Check-in Phase 2 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) · [notebook trong repo](benchmark/phase2/face-checkin-phase2-benchmark.ipynb) · [số liệu gốc kaggle-sqlite-d7c0fec](benchmark/phase2/kaggle-sqlite-d7c0fec/) · script [scripts/phase2_bench.py](../scripts/phase2_bench.py).
+- **Benchmark PostgreSQL 16 (Kaggle CPU · 247db09 vs 943390a):** [Face Check-in Phase 2 PG16 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-pg-benchmark) · [notebook trong repo](benchmark/phase2/face-checkin-phase2-pg-benchmark.ipynb) · [số liệu gốc kaggle-pg16-943390a](benchmark/phase2/kaggle-pg16-943390a/) · script [scripts/phase2_pg_bench.py](../scripts/phase2_pg_bench.py).
+- **Benchmark SQLite (Kaggle CPU · 247db09 vs 943390a):** [Face Check-in Phase 2 Benchmark trên Kaggle](https://www.kaggle.com/code/duttrnng/face-check-in-phase-2-benchmark) · [notebook trong repo](benchmark/phase2/face-checkin-phase2-benchmark.ipynb) · [số liệu gốc kaggle-sqlite-943390a](benchmark/phase2/kaggle-sqlite-943390a/) · script [scripts/phase2_bench.py](../scripts/phase2_bench.py).
 
 ## 1. Giảm tải và kiểm soát quá tải inference khuôn mặt (Hiệu năng)
 
@@ -28,32 +28,32 @@ runtime = FaceAnalysis(
 
 ### Kết quả đo sau cải tiến
 
-**Đối chứng `POST /api/v1/checkins` (1 hồ sơ) trên PostgreSQL 16 (trung vị qua 3 cặp luân phiên, 0 lỗi HTTP, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-4414d43/ab-pg-comparison.csv)):**
+**Đối chứng `POST /api/v1/checkins` (1 hồ sơ) trên PostgreSQL 16 (trung vị qua 3 cặp luân phiên, 0 lỗi HTTP, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-943390a/ab-pg-comparison.csv)):**
 
 | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 238,12 | 71,10 | −70,14% | 306,99 → 87,67 | 4,67 → 15,47 (+231,04%) | 606.328 → 309.992 (−48,87%) |
-| 2 | 351,36 | 105,70 | −69,92% | 389,92 → 130,96 | 6,65 → 20,81 (+212,87%) | 896.048 → 438.328 (−51,08%) |
-| 4 | 713,55 | 239,40 | −66,45% | 898,51 → 307,24 | 6,95 → 21,91 (+214,99%) | 932.780 → 546.100 (−41,45%) |
-| 8 | 1.198,17 | 467,49 | −60,98% | 1.293,11 → 540,28 | 8,02 → 22,47 (+180,19%) | 1.172.028 → 708.672 (−39,53%) |
+| 1 | 180,26 | 71,98 | −60,07% | 200,60 → 79,69 | 6,06 → 15,79 (+160,48%) | 611.400 → 309.296 (−49,41%) |
+| 2 | 288,81 | 104,71 | −63,74% | 312,27 → 143,66 | 7,97 → 22,17 (+178,10%) | 831.272 → 392.568 (−52,78%) |
+| 4 | 650,05 | 218,11 | −66,45% | 787,71 → 225,94 | 8,36 → 24,15 (+188,83%) | 974.444 → 533.860 (−45,21%) |
+| 8 | 1.087,70 | 446,95 | −58,91% | 1.298,84 → 526,07 | 8,91 → 24,63 (+176,44%) | 1.189.892 → 735.028 (−38,23%) |
 
-**Đối chứng `POST /api/v1/checkins` (1 hồ sơ) trên SQLite (trung vị qua 3 cặp luân phiên, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
+**Đối chứng `POST /api/v1/checkins` (1 hồ sơ) trên SQLite (trung vị qua 3 cặp luân phiên, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-943390a/ab-comparison.csv)):**
 
 | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 162,56 | 64,06 | −60,59% | 185,22 → 79,77 | 6,70 → 16,77 (+150,38%) | 578.332 → 298.480 (−48,39%) |
-| 2 | 255,29 | 92,24 | −63,87% | 281,91 → 110,10 | 8,82 → 24,46 (+177,52%) | 825.096 → 394.756 (−52,16%) |
-| 4 | 536,22 | 193,55 | −63,90% | 619,89 → 254,32 | 9,70 → 27,18 (+180,31%) | 994.164 → 601.532 (−39,49%) |
-| 8 | 945,82 | 483,68 | −48,86% | 1.130,58 → 935,78 | 10,41 → 27,98 (+168,79%) | 1.197.476 → 709.896 (−40,72%) |
+| 1 | 272,20 | 80,80 | −70,32% | 317,29 → 89,90 | 4,09 → 13,19 (+222,78%) | 601.860 → 305.508 (−49,24%) |
+| 2 | 334,99 | 126,28 | −62,30% | 357,15 → 156,40 | 6,57 → 19,43 (+195,73%) | 800.548 → 430.688 (−46,20%) |
+| 4 | 685,31 | 247,89 | −63,83% | 796,26 → 286,77 | 7,41 → 22,85 (+208,14%) | 1.055.124 → 525.056 (−50,24%) |
+| 8 | 1.139,89 | 553,66 | −51,43% | 1.260,58 → 931,19 | 8,48 → 22,91 (+170,17%) | 1.160.368 → 724.168 (−37,59%) |
 
-**Kiểm chứng Inference Bulkhead dưới tải hỗn hợp trên PostgreSQL 16 (8 luồng POST + 4 luồng GET trong 20 giây, giới hạn 2 lượt, chờ tối đa 1.000 ms, [bulkhead-summary.json](benchmark/phase2/kaggle-pg16-4414d43/bulkhead-summary.json)):**
+**Kiểm chứng Inference Bulkhead dưới tải hỗn hợp trên PostgreSQL 16 (8 luồng POST + 4 luồng GET trong 20 giây, giới hạn 2 lượt, chờ tối đa 1.000 ms, [bulkhead-summary.json](benchmark/phase2/kaggle-pg16-943390a/bulkhead-summary.json)):**
 
 | Chế độ | GET p95 (ms) | GET p99 (ms) | GET Throughput (req/s) | POST p95 (ms) | POST p99 (ms) | POST Goodput (req/s) | Tỷ lệ 503 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Tắt bulkhead | 294,99 | 350,00 | 21,50 | 607,15 | 692,70 | 17,64 | 0,00% |
-| Bật bulkhead | **118,29** (−59,90%) | **163,92** (−53,16%) | **50,87** (+136,57%) | 736,24 | 830,02 | 12,84 | 0,00% |
+| Tắt bulkhead | 326,69 | 379,62 | 18,63 | 539,49 | 606,72 | 19,73 | 0,00% |
+| Bật bulkhead | **129,67** (−60,31%) | **162,28** (−57,25%) | **46,77** (+151,00%) | 677,78 | 718,53 | 13,86 | 0,00% |
 
-Số liệu POST chỉ tính trên các phản hồi HTTP 201 thành công. Khi bật bulkhead, tổng số request GET hoàn tất tăng từ 434 lên 1.034 req (p95 giảm 59,90%, throughput tăng +136,57%), đổi lại POST xếp hàng chờ 2 slot suy luận nên p95 tăng từ 607,15 lên 736,24 ms và số lượt ghi giảm từ 356 xuống 261 req (tất cả đều xong trong cửa sổ chờ 1.000 ms, 0% bị trả 503).
+Số liệu POST chỉ tính trên các phản hồi HTTP 201 thành công. Khi bật bulkhead, tổng số request GET hoàn tất tăng từ 375 lên 948 req (p95 giảm 60,31%, throughput tăng +151,00%), đổi lại POST xếp hàng chờ 2 slot suy luận nên p95 tăng từ 539,49 lên 677,78 ms và số lượt ghi giảm từ 397 xuống 281 req (tất cả đều xong trong cửa sổ chờ 1.000 ms, 0% bị trả 503).
 
 ## 2. Tối ưu truy vấn và so khớp hồ sơ khuôn mặt (Khả năng mở rộng)
 
@@ -74,32 +74,30 @@ Nhóm triển khai đồng bộ 3 lớp tối ưu:
 
 Hai tập dữ liệu 1.000 hồ sơ: mixed gồm 500 hồ sơ cùng mô hình buffalo_s và 500 hồ sơ khác mô hình; pure gồm toàn bộ 1.000 hồ sơ cùng mô hình.
 
-**Điểm danh toàn luồng trên PostgreSQL 16 (`POST /api/v1/checkins`, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-4414d43/ab-pg-comparison.csv)):**
+**Điểm danh toàn luồng trên PostgreSQL 16 (`POST /api/v1/checkins`, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-943390a/ab-pg-comparison.csv)):**
 
 | Kịch bản | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| mixed | 1 | 280,01 | 68,03 | −75,70% | 293,14 → 74,37 | 4,36 → 15,58 (+256,99%) | 602.668 → 305.772 (−49,26%) |
-| mixed | 4 | 946,76 | 256,91 | −72,86% | 985,96 → 310,46 | 5,17 → 21,33 (+312,63%) | 1.009.888 → 533.316 (−47,19%) |
-| pure | 1 | 319,57 | 69,34 | −78,30% | 344,60 → 72,33 | 4,21 → 15,51 (+268,75%) | 596.528 → 305.396 (−48,80%) |
-| pure | 4 | 1.098,42 | 240,22 | −78,13% | 1.189,61 → 257,75 | 4,84 → 22,01 (+354,70%) | 980.096 → 537.244 (−45,18%) |
+| mixed | 1 | 293,96 | 73,40 | −75,03% | 384,42 → 93,42 | 4,37 → 15,23 (+248,82%) | 592.916 → 306.984 (−48,22%) |
+| mixed | 4 | 898,07 | 228,09 | −74,60% | 1.031,50 → 243,03 | 5,77 → 24,01 (+316,49%) | 983.916 → 557.580 (−43,33%) |
+| pure | 1 | 320,89 | 69,03 | −78,49% | 373,10 → 75,42 | 4,09 → 15,90 (+288,71%) | 591.428 → 306.876 (−48,11%) |
+| pure | 4 | 1.042,88 | 227,95 | −78,14% | 1.126,51 → 254,45 | 4,96 → 23,01 (+364,10%) | 969.260 → 561.440 (−42,08%) |
 
-Khoảng p95 tại kịch bản pure 4 luồng trên PostgreSQL 16 không chồng lấn (1.042,54–1.155,08 ms xuống 232,58–246,50 ms), đạt mức tương đương với khi chỉ có 1 hồ sơ (239,40 ms).
-
-**Điểm danh toàn luồng trên SQLite (`POST /api/v1/checkins`, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
+**Điểm danh toàn luồng trên SQLite (`POST /api/v1/checkins`, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-943390a/ab-comparison.csv)):**
 
 | Kịch bản | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| mixed | 1 | 214,65 | 63,47 | −70,43% | 228,59 → 65,16 | 6,11 → 16,73 (+173,99%) | 576.720 → 294.640 (−48,91%) |
-| mixed | 4 | 750,35 | 195,09 | −74,00% | 850,76 → 237,99 | 7,28 → 27,30 (+275,08%) | 919.632 → 570.156 (−38,00%) |
-| pure | 1 | 214,17 | 65,89 | −69,24% | 236,88 → 71,69 | 5,91 → 16,67 (+181,78%) | 609.156 → 294.768 (−51,61%) |
-| pure | 4 | 796,38 | 219,05 | −72,49% | 836,34 → 294,89 | 6,59 → 26,71 (+305,07%) | 1.001.640 → 562.372 (−43,85%) |
+| mixed | 1 | 311,83 | 87,70 | −71,87% | 370,70 → 109,11 | 3,97 → 13,05 (+228,74%) | 592.700 → 297.760 (−49,76%) |
+| mixed | 4 | 950,43 | 219,86 | −76,87% | 1.184,39 → 281,35 | 5,67 → 22,48 (+296,33%) | 950.532 → 520.104 (−45,28%) |
+| pure | 1 | 292,56 | 81,29 | −72,22% | 338,89 → 85,47 | 3,97 → 13,11 (+230,30%) | 587.800 → 299.860 (−48,99%) |
+| pure | 4 | 1.108,39 | 230,50 | −79,20% | 1.203,17 → 270,81 | 5,23 → 22,43 (+328,71%) | 1.002.520 → 586.888 (−41,46%) |
 
-**Đo tách bước đọc & so khớp trên SQLite (in-process, không nạp mô hình AI, tốc độ tính theo lượt/s, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
+**Đo tách bước đọc & so khớp trên SQLite (in-process, không nạp mô hình AI, tốc độ tính theo lượt/s, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-943390a/ab-comparison.csv)):**
 
 | Kịch bản | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | p99 trước → sau (ms) | Tốc độ trước → sau (lượt/s) | RAM Peak trước → sau (KiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| mixed | 1 | 77,85 | 1,04 | −98,67% | 79,75 → 1,47 | 34,03 → 1.082,54 (+3.080,84%) | 194.364 → 192.136 (−1,15%) |
-| pure | 1 | 84,39 | 1,26 | −98,51% | 92,12 → 1,77 | 27,34 → 873,37 (+3.094,44%) | 196.132 → 190.720 (−2,76%) |
+| mixed | 1 | 91,51 | 1,27 | −98,61% | 96,70 → 1,73 | 28,55 → 895,60 (+3.036,87%) | 194.276 → 192.352 (−0,99%) |
+| pure | 1 | 100,14 | 1,61 | −98,39% | 104,22 → 2,27 | 23,19 → 729,63 (+3.045,74%) | 196.272 → 191.064 (−2,65%) |
 
 **Kiểm thử tính đúng đắn của cache (chạy lại trên SQLite tạm qua [tests/api/test_gallery_cache.py](../tests/api/test_gallery_cache.py), đạt 4/4 kịch bản dưới đây):**
 
@@ -142,7 +140,7 @@ Toàn bộ 50/50 lượt trên bản sau cải tiến rollback sạch khi gặp 
 
 ### Cách xử lý
 
-- Nhóm thêm bảng `devices` qua migration [0004_add_devices_table.py](../alembic/versions/0004_add_devices_table.py) cùng nhóm API quản trị tại [app/api/v1/devices.py](../app/api/v1/devices.py) để Admin cấp, liệt kê và thu hồi khóa thiết bị. Khi tạo mới, hệ thống trả khóa gốc một lần duy nhất, còn trong database chỉ lưu bản băm SHA-256 và đối chiếu bằng `hmac.compare_digest`. Khi bật `REQUIRE_DEVICE_KEY=true`, mọi lượt gọi `POST /api/v1/checkins` phải kèm header `X-Device-Key` hợp lệ; nếu thiếu hoặc rỗng, request bị trả lỗi 401 ngay trước khi mở phiên database.
+- Nhóm thêm bảng `devices` qua migration [0004_add_devices_table.py](../alembic/versions/0004_add_devices_table.py) cùng nhóm API quản trị tại [app/api/v1/devices.py](../app/api/v1/devices.py) để Admin cấp, liệt kê và thu hồi khóa thiết bị. Khi tạo mới, hệ thống trả khóa gốc một lần duy nhất, còn trong database chỉ lưu bản băm SHA-256. Khi bật `REQUIRE_DEVICE_KEY=true`, mọi lượt gọi `POST /api/v1/checkins` phải kèm header `X-Device-Key` hợp lệ; nếu thiếu hoặc rỗng, request bị trả lỗi 401 ngay trước khi mở phiên database.
 
 - Song song đó, nhóm bổ sung bộ rate-limit theo thuật toán token bucket trong RAM tại [app/api/rate_limit.py](../app/api/rate_limit.py) (giới hạn LRU 10.000 khóa, bật bằng `RATE_LIMIT_ENABLED=true`). Hạn mức được kiểm tra theo từng thiết bị hoặc địa chỉ IP ngay trước bước giải mã ảnh và suy luận AI; khi vượt ngưỡng, hệ thống trả lỗi 429 kèm header `Retry-After`.
 
@@ -150,16 +148,16 @@ Phần vòng đời thiết bị, giới hạn tần suất và migration 0004 �
 
 ### Kết quả đo trên PostgreSQL 16
 
-Bài đo chạy 6 tác nhân đồng thời với cấu hình bật xác thực thiết bị và hạn mức 10 request mỗi 60 giây ([security-summary.json](benchmark/phase2/kaggle-pg16-4414d43/security-summary.json)), tất cả 6 kịch bản đều đạt:
+Bài đo chạy 6 tác nhân đồng thời với cấu hình bật xác thực thiết bị và hạn mức 10 request mỗi 60 giây ([security-summary.json](benchmark/phase2/kaggle-pg16-943390a/security-summary.json)), tất cả 6 kịch bản đều đạt:
 
 | Tác nhân | Tổng req | Mã HTTP thực tế | Tỷ lệ 401 | Tỷ lệ 429 | p95 (ms) | Kết quả |
 |---|---:|---|---:|---:|---:|---|
-| Thiết bị hợp lệ | 10 | 201: 10 | 0,00% | 0,00% | 734,33 | Đạt |
-| Thiết bị đã thu hồi khóa | 20 | 401: 20 | 100,00% | 0,00% | 11,50 | Đạt |
-| Thiếu khóa thiết bị | 10 | 401: 10 | 100,00% | 0,00% | 6,81 | Đạt |
-| Khóa sai | 10 | 401: 10 | 100,00% | 0,00% | 15,05 | Đạt |
-| Thiết bị gửi dồn dập | 300 | 201: 10, 429: 290 | 0,00% | 96,67% | 191,29 | Đạt |
-| Người đọc lịch sử hợp lệ | 100 | 200: 100 | 0,00% | 0,00% | 274,24 | Đạt |
+| Thiết bị hợp lệ | 10 | 201: 10 | 0,00% | 0,00% | 708,53 | Đạt |
+| Thiết bị đã thu hồi khóa | 20 | 401: 20 | 100,00% | 0,00% | 13,44 | Đạt |
+| Thiếu khóa thiết bị | 10 | 401: 10 | 100,00% | 0,00% | 6,83 | Đạt |
+| Khóa sai | 10 | 401: 10 | 100,00% | 0,00% | 12,12 | Đạt |
+| Thiết bị gửi dồn dập | 300 | 201: 10, 429: 290 | 0,00% | 96,67% | 226,78 | Đạt |
+| Người đọc lịch sử hợp lệ | 100 | 200: 100 | 0,00% | 0,00% | 370,56 | Đạt |
 
 Trong bài đo, request từ thiết bị hợp lệ không bị chặn nhầm, khóa thiếu hoặc sai và khóa đã thu hồi đều bị từ chối tức thời (p95 dưới 16 ms), thiết bị gửi dồn dập bị chặn 96,67%, và luồng đọc lịch sử vẫn thông suốt hoàn toàn.
 
@@ -172,35 +170,35 @@ Trong bài đo, request từ thiết bị hợp lệ không bị chặn nhầm, 
 ### Cách xử lý
 
 - Tạo [app/services/check_in_read_service.py](../app/services/check_in_read_service.py) không phụ thuộc `FaceEmbedder` cho toàn bộ thao tác `GET`/`DELETE /api/v1/checkins`.
-- Tách `POST /api/v1/checkins` ([app/api/v1/check_ins.py](../app/api/v1/check_ins.py)) thành hai pha: bước trích xuất vector (`embed_image`) chạy khi **không giữ DB session**, sau đó mới mở phiên ngắn (`open_check_in_session`) để so khớp, ghi lịch sử và đọc `full_name` trong cùng giao dịch (`match_and_record` + `get_user_full_name`), vẫn bảo toàn quy tắc rollback ở mục 3.
+- Tách `POST /api/v1/checkins` ([app/api/v1/check_ins.py](../app/api/v1/check_ins.py)) thành hai pha: bước trích xuất vector (`embed_image`) chạy khi **không giữ DB session**, sau đó mới mở phiên ngắn (`open_db_session`) để so khớp, ghi lịch sử và đọc `full_name` trong cùng giao dịch (`match_and_record` + `get_user_full_name`), vẫn bảo toàn quy tắc rollback ở mục 3.
 
 ### Kết quả đo sau cải tiến
 
-**Tra cứu lịch sử `GET /api/v1/checkins` trên PostgreSQL 16 (1.000 request mỗi mức, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-4414d43/ab-pg-comparison.csv)):**
+**Tra cứu lịch sử `GET /api/v1/checkins` trên PostgreSQL 16 (1.000 request mỗi mức, [ab-pg-comparison.csv](benchmark/phase2/kaggle-pg16-943390a/ab-pg-comparison.csv)):**
 
 | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) | Thay đổi RAM Peak |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 11,42 | 11,46 | +0,35% | 101,83 → 102,24 | 549.976 → 206.928 | −62,38% |
-| 2 | 18,48 | 18,80 | +1,78% | 126,71 → 127,22 | 782.764 → 202.332 | −74,15% |
-| 4 | 44,11 | 41,44 | −6,05% | 114,72 → 120,43 | 1.125.492 → 208.348 | −81,49% |
-| 8 | 117,49 | 114,60 | −2,46% | 105,68 → 107,01 | 1.298.300 → 212.428 | −83,64% |
+| 1 | 14,20 | 13,74 | −3,23% | 81,97 → 83,90 | 549.008 → 202.360 | −63,14% |
+| 2 | 21,60 | 22,42 | +3,83% | 108,38 → 104,93 | 783.128 → 201.940 | −74,21% |
+| 4 | 51,60 | 52,04 | +0,85% | 99,09 → 98,85 | 1.129.012 → 208.140 | −81,56% |
+| 8 | 127,82 | 127,18 | −0,50% | 91,95 → 91,22 | 1.289.988 → 206.384 | −84,00% |
 
-**Tra cứu lịch sử `GET /api/v1/checkins` trên SQLite (1.000 request mỗi mức, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-d7c0fec/ab-comparison.csv)):**
+**Tra cứu lịch sử `GET /api/v1/checkins` trên SQLite (1.000 request mỗi mức, [ab-comparison.csv](benchmark/phase2/kaggle-sqlite-943390a/ab-comparison.csv)):**
 
 | Số luồng | p95 trước (ms) | p95 sau (ms) | Thay đổi p95 | Throughput trước → sau (req/s) | RAM Peak trước → sau (KiB) | Thay đổi RAM Peak |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 6,51 | 6,55 | +0,58% | 163,40 → 168,47 | 526.924 → 187.028 | −64,51% |
-| 2 | 13,15 | 12,66 | −3,72% | 179,07 → 186,20 | 778.820 → 191.988 | −75,35% |
-| 4 | 38,99 | 39,12 | +0,34% | 129,24 → 127,67 | 1.141.468 → 188.236 | −83,51% |
-| 8 | 109,76 | 108,89 | −0,79% | 86,73 → 87,77 | 1.320.496 → 189.672 | −85,64% |
+| 1 | 10,23 | 9,37 | −8,43% | 108,63 → 117,79 | 542.452 → 187.228 | −65,48% |
+| 2 | 19,76 | 18,79 | −4,92% | 120,98 → 125,16 | 783.200 → 186.056 | −76,24% |
+| 4 | 57,96 | 54,76 | −5,52% | 89,20 → 94,27 | 1.150.632 → 192.548 | −83,27% |
+| 8 | 154,72 | 152,50 | −1,43% | 64,94 → 64,98 | 1.284.120 → 194.652 | −84,84% |
 
-**Đo khởi động lạnh `GET /api/v1/checkins` trên PostgreSQL 16 ([small-pool-summary.json](benchmark/phase2/kaggle-pg16-4414d43/small-pool-summary.json)):**
+**Đo khởi động lạnh `GET /api/v1/checkins` trên PostgreSQL 16 ([small-pool-summary.json](benchmark/phase2/kaggle-pg16-943390a/small-pool-summary.json)):**
 
-| Chỉ số | Bản gốc (247db09) | Bản Pha 2 (4414d43) | Thay đổi |
+| Chỉ số | Bản gốc (247db09) | Bản Pha 2 (943390a) | Thay đổi |
 |---|---:|---:|---|
-| Độ trễ GET đầu tiên (ms) | 935,80 | **16,45** | −98,24% |
+| Độ trễ GET đầu tiên (ms) | 1.158,35 | **20,95** | −98,19% |
 | Số lần gọi `get_embedder()` | 1 | **0** | Không nạp AI |
-| VmRSS trước → sau GET đầu (KiB) | 183.100 → 541.048 | 187.072 → **206.288** | Tiết kiệm ~327 MiB |
+| VmRSS trước → sau GET đầu (KiB) | 181.824 → 554.996 | 182.640 → **201.816** | Tiết kiệm ~345 MiB |
 
 Ở bản Pha 2, `/health/ready` ghi nhận embedder_loaded = false sau lượt GET đầu tiên.
 
@@ -234,8 +232,8 @@ Khi chạy trực tiếp với Uvicorn cục bộ trên migration 0004 (bật đ
 | Hệ điều hành & DB | Linux 6.18.67+, glibc 2.39, Python 3.12.3, PostgreSQL 16.16 | Linux 6.18.67+, glibc 2.39, Python 3.12.3, SQLite 3.45.1 |
 | Thư viện chính | numpy 2.2.6, insightface 2.0, onnxruntime 1.23.2, uvicorn 0.53.0, psycopg 3.3.5, sqlalchemy 2.0.54 | numpy 2.2.6, insightface 2.0, onnxruntime 1.23.2, uvicorn 0.53.0 |
 | Cấu hình server | Uvicorn 1 worker trên 127.0.0.1; `OMP/OPENBLAS/MKL_NUM_THREADS=1`; 3 cặp luân phiên trên bản sao DB riêng | Như trên; warm-up 5 request, nghỉ 2 giây trước khi đo |
-| Mã commit đối chứng | 247db09d vs 4414d431 | 247db09d vs d7c0fec1 |
-| Số liệu gốc trong repo | [kaggle-pg16-4414d43/](benchmark/phase2/kaggle-pg16-4414d43/) | [kaggle-sqlite-d7c0fec/](benchmark/phase2/kaggle-sqlite-d7c0fec/) |
+| Mã commit đối chứng | 247db09d vs 943390a0 | 247db09d vs 943390a0 |
+| Số liệu gốc trong repo | [kaggle-pg16-943390a/](benchmark/phase2/kaggle-pg16-943390a/) | [kaggle-sqlite-943390a/](benchmark/phase2/kaggle-sqlite-943390a/) |
 
 Trong các bảng số liệu, phần trăm giảm độ trễ tính theo 100 × (Trước − Sau) / Trước, phần trăm tăng Throughput tính theo 100 × (Sau − Trước) / Trước, và phân vị p95, p99 tính theo phương pháp nearest-rank.
 

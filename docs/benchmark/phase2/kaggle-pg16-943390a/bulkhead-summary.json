@@ -1,0 +1,106 @@
+{
+  "app_sha": "943390a0edbdebcddbada6bd1d61ab72725bb416",
+  "pg_version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "max_concurrent": 2,
+  "wait_ms": 1000,
+  "modes": {
+    "bulkhead_off": {
+      "elapsed_seconds": 20.12525458800019,
+      "post_concurrency": 8,
+      "get_concurrency": 4,
+      "post": {
+        "total": 397,
+        "status_201_count": 397,
+        "status_201_valid_count": 397,
+        "status_503_count": 0,
+        "timeout_count": 0,
+        "other_error_count": 0,
+        "p50_201_ms": 399.2435079999268,
+        "p95_201_ms": 539.4933800000672,
+        "p99_201_ms": 606.7193900000802,
+        "p95_503_ms": null,
+        "goodput_201_rps": 19.726458528217268,
+        "total_rps": 19.726458528217268,
+        "rejection_503_rate_pct": 0.0,
+        "statuses": {
+          "201": 397
+        }
+      },
+      "get": {
+        "total": 375,
+        "status_200_count": 375,
+        "valid_200_count": 375,
+        "error_count": 0,
+        "http_5xx_count": 0,
+        "timeout_count": 0,
+        "p50_ms": 203.2335050000711,
+        "p95_ms": 326.68986800013045,
+        "p99_ms": 379.62156000003233,
+        "p50_200_ms": 203.2335050000711,
+        "p95_200_ms": 326.68986800013045,
+        "p99_200_ms": 379.62156000003233,
+        "rps": 18.633304655117065,
+        "goodput_200_rps": 18.633304655117065,
+        "statuses": {
+          "200": 375
+        }
+      },
+      "cpu_system": 97.64309764309765,
+      "cpu_process": 346.2314409813004,
+      "rss_kib": 755040,
+      "feature_flags": {
+        "INFERENCE_BULKHEAD_ENABLED": "false"
+      }
+    },
+    "bulkhead_on": {
+      "elapsed_seconds": 20.269690887000024,
+      "post_concurrency": 8,
+      "get_concurrency": 4,
+      "post": {
+        "total": 281,
+        "status_201_count": 281,
+        "status_201_valid_count": 281,
+        "status_503_count": 0,
+        "timeout_count": 0,
+        "other_error_count": 0,
+        "p50_201_ms": 583.7235999999848,
+        "p95_201_ms": 677.779997000016,
+        "p99_201_ms": 718.5304679999263,
+        "p95_503_ms": null,
+        "goodput_201_rps": 13.8630629133185,
+        "total_rps": 13.8630629133185,
+        "rejection_503_rate_pct": 0.0,
+        "statuses": {
+          "201": 281
+        }
+      },
+      "get": {
+        "total": 948,
+        "status_200_count": 948,
+        "valid_200_count": 948,
+        "error_count": 0,
+        "http_5xx_count": 0,
+        "timeout_count": 0,
+        "p50_ms": 82.17879800008632,
+        "p95_ms": 129.6681040000749,
+        "p99_ms": 162.27734299991425,
+        "p50_200_ms": 82.17879800008632,
+        "p95_200_ms": 129.6681040000749,
+        "p99_200_ms": 162.27734299991425,
+        "rps": 46.76933680365102,
+        "goodput_200_rps": 46.76933680365102,
+        "statuses": {
+          "200": 948
+        }
+      },
+      "cpu_system": 91.12953111468514,
+      "cpu_process": 313.0288717912451,
+      "rss_kib": 620092,
+      "feature_flags": {
+        "INFERENCE_BULKHEAD_ENABLED": "true",
+        "INFERENCE_MAX_CONCURRENT": "2",
+        "INFERENCE_WAIT_MS": "1000"
+      }
+    }
+  }
+}
